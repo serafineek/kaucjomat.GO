@@ -37,6 +37,8 @@ object SampleStoreApplications {
 
     fun observeAll(): Flow<List<StoreApplication>> = state.asStateFlow()
 
+    fun currentAll(): List<StoreApplication> = state.value
+
     fun add(
         machineId: Long,
         storeName: String,
@@ -52,5 +54,26 @@ object SampleStoreApplications {
         )
         state.update { listOf(created) + it }
         return created
+    }
+
+    /**
+     * Zmienia status wniosku sklepu na zaakceptowany lub odrzucony w trybie demo.
+     */
+    fun reviewApplication(
+        applicationId: Long,
+        approved: Boolean,
+    ): StoreApplication? {
+        val targetStatus = if (approved) ApplicationStatus.APPROVED else ApplicationStatus.REJECTED
+        var updatedItem: StoreApplication? = null
+        state.update { items ->
+            items.map { item ->
+                if (item.id == applicationId) {
+                    item.copy(status = targetStatus).also { updatedItem = it }
+                } else {
+                    item
+                }
+            }
+        }
+        return updatedItem
     }
 }

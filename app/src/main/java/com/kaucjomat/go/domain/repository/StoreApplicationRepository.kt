@@ -9,9 +9,16 @@ import kotlinx.coroutines.flow.Flow
 interface StoreApplicationRepository {
     fun observeMyApplications(): Flow<List<StoreApplication>>
 
+    fun observeAllApplications(): Flow<List<StoreApplication>>
+
     suspend fun submitApplication(
         machineId: Long,
         storeName: String,
         nip: String,
+    ): Result<StoreApplication>
+
+    suspend fun reviewApplication(
+        applicationId: Long,
+        approved: Boolean,
     ): Result<StoreApplication>
 }

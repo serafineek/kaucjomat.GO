@@ -55,6 +55,7 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.osmdroid.android)
+    implementation(libs.maplibre.android.sdk)
     implementation(libs.play.services.location)
 
     testImplementation(libs.junit)

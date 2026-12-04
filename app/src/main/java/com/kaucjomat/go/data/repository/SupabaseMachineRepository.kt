@@ -4,8 +4,10 @@ import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.remote.dto.MachineDto
+import com.kaucjomat.go.data.remote.dto.UpsertMachineRequest
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.repository.MachineRepository
+import com.kaucjomat.go.domain.repository.MachineUpsertInput
 import com.kaucjomat.go.location.UserLocation
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
@@ -83,6 +85,78 @@ class SupabaseMachineRepository : MachineRepository {
             machines.ifEmpty { SampleMachines.withDistancesFrom(userLocation) }
         }.recoverCatching {
             SampleMachines.withDistancesFrom(userLocation)
+        }
+    }
+
+    override suspend fun upsertMachine(input: MachineUpsertInput): Result<Machine> {
+        val cleanCode = input.code.trim()
+        val cleanName = input.name.trim()
+        val cleanStore = input.storeName.trim()
+        val cleanAddress = input.address.trim()
+        if (cleanCode.isBlank() || cleanName.isBlank() || cleanStore.isBlank() || cleanAddress.isBlank()) {
+            return Result.failure(IllegalArgumentException("Uzupełnij kod, nazwę, sklep oraz adres kaucjomatu."))
+        }
+        if (input.latitude !in -90.0..90.0 || input.longitude !in -180.0..180.0) {
+            return Result.failure(IllegalArgumentException("Podaj poprawne współrzędne GPS kaucjomatu."))
+        }
+        if (input.capacity <= 0) {
+            return Result.failure(IllegalArgumentException("Pojemność automatu musi być dodatnia."))
+        }
+
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val saved = SampleMachines.upsertMachine(input)
+                ?: return Result.failure(IllegalArgumentException("Nie znaleziono kaucjomatu o id ${input.id}."))
+            return Result.success(saved)
+        }
+
+        val payload = UpsertMachineRequest(
+            code = cleanCode,
+            name = cleanName,
+            storeName = cleanStore,
+            address = cleanAddress,
+            latitude = input.latitude,
+            longitude = input.longitude,
+            status = input.status.dbValue,
+            fillPct = input.fillPct.coerceIn(0, 100),
+            openingHours = input.openingHours.trim().ifBlank { "06:00-22:00" },
+            capacity = input.capacity,
+            photoUrl = input.photoUrl,
+        )
+
+        return runCatching {
+            val dto = if (input.id == null) {
+                client.postgrest.from("machines")
+                    .insert(payload) { select() }
+                    .decodeSingle<MachineDto>()
+            } else {
+                client.postgrest.from("machines")
+                    .update(payload) {
+                        filter { eq("id", input.id) }
+                        select()
+                    }
+                    .decodeSingle<MachineDto>()
+            }
+            dto.toDomain()
+        }
+    }
+
+    override suspend fun deleteMachine(machineId: Long): Result<Unit> {
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val removed = SampleMachines.deleteMachine(machineId)
+            return if (removed) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalArgumentException("Nie znaleziono kaucjomatu o id $machineId."))
+            }
+        }
+
+        return runCatching {
+            client.postgrest.from("machines")
+                .delete {
+                    filter { eq("id", machineId) }
+                }
         }
     }
 }

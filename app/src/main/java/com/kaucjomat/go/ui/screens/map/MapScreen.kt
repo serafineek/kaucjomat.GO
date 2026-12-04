@@ -244,12 +244,7 @@ fun MapScreen(
             selectedMachine?.let { machine ->
                 MachinePreviewSheet(
                     machine = machine,
-                    onOpenDetails = {
-                        onOpenMachineDetails(it.id)
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Otwieranie szczegółów: ${it.name}")
-                        }
-                    },
+                    onOpenDetails = { onOpenMachineDetails(it.id) },
                     onPhotoClick = { photoPreviewMachine = it },
                     onDismiss = { selectedMachineId = null },
                 )

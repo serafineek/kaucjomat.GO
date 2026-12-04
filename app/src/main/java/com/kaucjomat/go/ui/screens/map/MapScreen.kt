@@ -3,6 +3,7 @@ package com.kaucjomat.go.ui.screens.map
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,7 @@ import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
 import com.kaucjomat.go.location.hasLocationPermission
-import com.kaucjomat.go.ui.components.OsmMapView
+import com.kaucjomat.go.ui.components.MapLibreMapView
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlinx.coroutines.launch
 
@@ -41,7 +42,10 @@ import kotlinx.coroutines.launch
  * Główny ekran mapy z lokalizacją użytkownika oraz przyciskiem centrowania GPS.
  */
 @Composable
-fun MapScreen(modifier: Modifier = Modifier) {
+fun MapScreen(
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+) {
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
     val scope = rememberCoroutineScope()
@@ -112,16 +116,17 @@ fun MapScreen(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Podgląd mapy OSM + GPS",
+                    text = "Podgląd mapy MapLibre + GPS",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            OsmMapView(
+            MapLibreMapView(
                 centerLocation = userLocation,
                 hasLocationPermission = hasPermission,
                 recenterTrigger = recenterTrigger,
+                isDarkTheme = isDarkTheme,
                 modifier = Modifier.fillMaxSize(),
             )
         }

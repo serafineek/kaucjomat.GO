@@ -2,7 +2,12 @@ package com.kaucjomat.go.data.local
 
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
+import com.kaucjomat.go.domain.model.ReportType
 import com.kaucjomat.go.location.UserLocation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -13,7 +18,7 @@ import kotlin.math.sqrt
  * Dane startowe 4 kaucjomatów (Rzeszów) używane przed konfiguracją kluczy Supabase lub w trybie offline.
  */
 object SampleMachines {
-    private val baseMachines = listOf(
+    private val initialMachines = listOf(
         Machine(
             id = 4L,
             code = "#04",
@@ -72,8 +77,34 @@ object SampleMachines {
         ),
     )
 
+    private val state = MutableStateFlow(initialMachines)
+
     fun withDistancesFrom(userLocation: UserLocation?): List<Machine> =
-        baseMachines.map { machine ->
+        computeWithDistances(state.value, userLocation)
+
+    fun observeWithDistancesFrom(userLocation: UserLocation?): Flow<List<Machine>> =
+        state.map { list -> computeWithDistances(list, userLocation) }
+
+    fun applyReport(machineId: Long, type: ReportType) {
+        state.update { list ->
+            list.map { machine ->
+                if (machine.id != machineId) {
+                    machine
+                } else {
+                    when (type) {
+                        ReportType.FULL -> machine.copy(status = MachineStatus.FULL, fillPct = 100)
+                        ReportType.FAULT -> machine.copy(status = MachineStatus.FAULT)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun computeWithDistances(
+        list: List<Machine>,
+        userLocation: UserLocation?,
+    ): List<Machine> =
+        list.map { machine ->
             val distance = userLocation?.let {
                 distanceMetersBetween(
                     lat1 = it.latitude,

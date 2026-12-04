@@ -1,0 +1,40 @@
+package com.kaucjomat.go.data.repository
+
+import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.SupabaseClientProvider
+import com.kaucjomat.go.domain.model.ReportType
+import com.kaucjomat.go.domain.repository.ReportRepository
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Wysyła zgłoszenie przepełnienia lub awarii przez RPC `submit_machine_report` w Supabase
+ * (z aktualizacją lokalnego stanu zapasowego w trybie offline).
+ */
+class SupabaseReportRepository : ReportRepository {
+
+    override suspend fun submitReport(
+        machineId: Long,
+        type: ReportType,
+        note: String?,
+    ): Result<Unit> {
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            SampleMachines.applyReport(machineId, type)
+            return Result.success(Unit)
+        }
+
+        return runCatching {
+            val params = buildJsonObject {
+                put("p_machine_id", machineId)
+                put("p_type", type.dbValue)
+                if (!note.isNullOrBlank()) {
+                    put("p_note", note.trim())
+                }
+            }
+            client.postgrest.rpc("submit_machine_report", params)
+            Unit
+        }
+    }
+}

@@ -69,6 +69,7 @@ import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.WarningAmber
 import com.kaucjomat.go.ui.theme.machineStatusStyle
+import com.kaucjomat.go.ui.util.openExternalNavigation
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -294,8 +295,11 @@ fun MachineDetailsScreen(
                     Button(
                         onClick = {
                             onNavigateToMachine(machine)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Uruchamianie nawigacji do: ${machine.storeName}")
+                            val opened = openExternalNavigation(context, machine)
+                            if (!opened) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Brak aplikacji do obsługi map na urządzeniu")
+                                }
                             }
                         },
                         modifier = Modifier

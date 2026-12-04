@@ -45,6 +45,7 @@ object AppRoutes {
     const val MACHINE_ID_ARG = "machineId"
     const val MACHINE_DETAILS = "machine/{$MACHINE_ID_ARG}"
     const val STORE_APPLICATION = "store/application"
+    const val ADMIN_REQUESTS = "admin/requests"
 
     fun machineDetails(machineId: Long): String = "machine/$machineId"
 }

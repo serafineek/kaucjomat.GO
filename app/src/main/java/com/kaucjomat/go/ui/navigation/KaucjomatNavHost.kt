@@ -19,6 +19,7 @@ import com.kaucjomat.go.data.local.FavoritesStore
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
+import com.kaucjomat.go.ui.screens.admin.AdminRequestsScreen
 import com.kaucjomat.go.ui.screens.details.MachineDetailsScreen
 import com.kaucjomat.go.ui.screens.favorites.FavoritesScreen
 import com.kaucjomat.go.ui.screens.map.MapScreen
@@ -91,10 +92,19 @@ fun KaucjomatNavHost(
                 onOpenStoreApplication = {
                     navController.navigate(AppRoutes.STORE_APPLICATION)
                 },
+                onOpenAdminRequests = {
+                    navController.navigate(AppRoutes.ADMIN_REQUESTS)
+                },
             )
         }
         composable(AppRoutes.STORE_APPLICATION) {
             StoreApplicationScreen(
+                machines = allMachines,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+        composable(AppRoutes.ADMIN_REQUESTS) {
+            AdminRequestsScreen(
                 machines = allMachines,
                 onNavigateBack = { navController.popBackStack() },
             )

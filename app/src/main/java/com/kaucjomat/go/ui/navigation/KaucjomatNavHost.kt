@@ -23,6 +23,7 @@ import com.kaucjomat.go.ui.screens.details.MachineDetailsScreen
 import com.kaucjomat.go.ui.screens.favorites.FavoritesScreen
 import com.kaucjomat.go.ui.screens.map.MapScreen
 import com.kaucjomat.go.ui.screens.profile.ProfileScreen
+import com.kaucjomat.go.ui.screens.store.StoreApplicationScreen
 
 /**
  * Główny graf nawigacji między ekranami aplikacji kaucjomat.go.
@@ -87,6 +88,15 @@ fun KaucjomatNavHost(
             ProfileScreen(
                 isDarkTheme = isDarkTheme,
                 onToggleDarkTheme = onToggleDarkTheme,
+                onOpenStoreApplication = {
+                    navController.navigate(AppRoutes.STORE_APPLICATION)
+                },
+            )
+        }
+        composable(AppRoutes.STORE_APPLICATION) {
+            StoreApplicationScreen(
+                machines = allMachines,
+                onNavigateBack = { navController.popBackStack() },
             )
         }
         composable(

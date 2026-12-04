@@ -25,6 +25,8 @@ data class MachineDto(
     @SerialName("opening_hours") val openingHours: String = "06:00-22:00",
     @SerialName("photo_url") val photoUrl: String? = null,
     @SerialName("distance_meters") val distanceMeters: Double? = null,
+    val capacity: Int = 500,
+    @SerialName("last_estimated_at") val lastEstimatedAt: String? = null,
 ) {
     fun toDomain(): Machine = Machine(
         id = id,
@@ -41,5 +43,8 @@ data class MachineDto(
         openingHours = openingHours,
         photoUrl = photoUrl,
         distanceMeters = distanceMeters?.roundToInt(),
+        capacity = capacity.coerceAtLeast(1),
+        lastEstimatedLabel = lastEstimatedAt?.take(16)?.replace('T', ' ')?.let { "Aktualizacja: $it" }
+            ?: "Szacowane po ruchu",
     )
 }

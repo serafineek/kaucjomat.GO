@@ -63,9 +63,11 @@ import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
+import com.kaucjomat.go.domain.model.ReportType
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
+import com.kaucjomat.go.ui.components.ReportMachineDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.WarningAmber
 import com.kaucjomat.go.ui.theme.machineStatusStyle
@@ -92,6 +94,8 @@ fun MachineDetailsScreen(
     val scope = rememberCoroutineScope()
     var showPhotoDialog by remember { mutableStateOf(false) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
+    var reportDialogType by remember { mutableStateOf<ReportType?>(null) }
+    var isSubmittingReport by remember { mutableStateOf(false) }
     var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
     val displayedMachine = remember(machine, localPhotoUrl) {
         machine.copy(photoUrl = localPhotoUrl)
@@ -325,11 +329,7 @@ fun MachineDetailsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilledTonalButton(
-                            onClick = {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Zgłaszanie przepełnienia pojawi się w kolejnym zadaniu")
-                                }
-                            },
+                            onClick = { reportDialogType = ReportType.FULL },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(999.dp),
                         ) {
@@ -347,11 +347,7 @@ fun MachineDetailsScreen(
                         }
 
                         OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Zgłaszanie awarii pojawi się w kolejnym zadaniu")
-                                }
-                            },
+                            onClick = { reportDialogType = ReportType.FAULT },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(999.dp),
                         ) {
@@ -415,6 +411,37 @@ fun MachineDetailsScreen(
                 }
             }
         }
+    }
+
+    reportDialogType?.let { initialType ->
+        ReportMachineDialog(
+            initialType = initialType,
+            machineName = displayedMachine.name,
+            isSubmitting = isSubmittingReport,
+            onDismiss = { reportDialogType = null },
+            onSubmit = { type, note ->
+                isSubmittingReport = true
+                scope.launch {
+                    val result = AppRepositories.reportRepository.submitReport(
+                        machineId = machine.id,
+                        type = type,
+                        note = note,
+                    )
+                    isSubmittingReport = false
+                    reportDialogType = null
+                    result.onSuccess {
+                        val msg = if (type == ReportType.FULL) {
+                            "Zgłoszono przepełnienie automatu (100%)"
+                        } else {
+                            "Zgłoszono awarię techniczną automatu"
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Błąd wysyłania zgłoszenia")
+                    }
+                }
+            },
+        )
     }
 
     if (showPhotoDialog) {

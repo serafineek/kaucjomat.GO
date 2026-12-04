@@ -2,6 +2,10 @@ package com.kaucjomat.go.ui.screens.map
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -43,6 +47,8 @@ import com.kaucjomat.go.location.LocationTracker
 import com.kaucjomat.go.location.hasLocationPermission
 import com.kaucjomat.go.ui.components.MapLibreMapView
 import com.kaucjomat.go.ui.components.MapSearchAndFilters
+import com.kaucjomat.go.ui.components.MachinePhotoDialog
+import com.kaucjomat.go.ui.components.MachinePreviewSheet
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlinx.coroutines.launch
 
@@ -53,6 +59,7 @@ import kotlinx.coroutines.launch
 fun MapScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
+    onOpenMachineDetails: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
@@ -70,6 +77,7 @@ fun MapScreen(
     var selectedMachineId by remember { mutableStateOf<Long?>(machines.firstOrNull()?.id) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MapFilter.ALL) }
+    var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
 
     val filteredMachines = remember(machines, searchQuery, selectedFilter) {
         filterMachines(
@@ -78,6 +86,13 @@ fun MapScreen(
             filter = selectedFilter,
         )
     }
+    val selectedMachine = remember(filteredMachines, selectedMachineId) {
+        filteredMachines.firstOrNull { it.id == selectedMachineId }
+    }
+    val gpsFabBottomPadding by animateDpAsState(
+        targetValue = if (selectedMachine != null) 224.dp else 16.dp,
+        label = "gpsFabBottomPadding",
+    )
 
     val locationTracker = remember(context) {
         if (isPreview) null else LocationTracker(context)
@@ -166,14 +181,6 @@ fun MapScreen(
                 selectedMachineId = selectedMachineId,
                 onMachineSelected = { id ->
                     selectedMachineId = id
-                    val selected = filteredMachines.firstOrNull { it.id == id }
-                    if (selected != null) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                "${selected.name} • ${selected.status.label} (${selected.fillPct}%)",
-                            )
-                        }
-                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -217,7 +224,7 @@ fun MapScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
+                .padding(end = 16.dp, bottom = gpsFabBottomPadding),
             shape = RoundedCornerShape(16.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -228,11 +235,39 @@ fun MapScreen(
             )
         }
 
+        AnimatedVisibility(
+            visible = selectedMachine != null,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            selectedMachine?.let { machine ->
+                MachinePreviewSheet(
+                    machine = machine,
+                    onOpenDetails = {
+                        onOpenMachineDetails(it.id)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Otwieranie szczegółów: ${it.name}")
+                        }
+                    },
+                    onPhotoClick = { photoPreviewMachine = it },
+                    onDismiss = { selectedMachineId = null },
+                )
+            }
+        }
+
+        photoPreviewMachine?.let { machine ->
+            MachinePhotoDialog(
+                machine = machine,
+                onDismiss = { photoPreviewMachine = null },
+            )
+        }
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+                .padding(bottom = if (selectedMachine != null) 232.dp else 84.dp, start = 16.dp, end = 16.dp),
         )
     }
 }

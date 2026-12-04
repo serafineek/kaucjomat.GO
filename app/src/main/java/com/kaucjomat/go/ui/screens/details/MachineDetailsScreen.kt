@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Recycling
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -73,6 +74,7 @@ import com.kaucjomat.go.ui.components.AddReviewDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
 import com.kaucjomat.go.ui.components.ReportMachineDialog
+import com.kaucjomat.go.ui.components.ReturnPackagesDialog
 import com.kaucjomat.go.ui.components.ReviewsSection
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.WarningAmber
@@ -103,6 +105,8 @@ fun MachineDetailsScreen(
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var reportDialogType by remember { mutableStateOf<ReportType?>(null) }
     var isSubmittingReport by remember { mutableStateOf(false) }
+    var showReturnDialog by remember { mutableStateOf(false) }
+    var isSubmittingReturn by remember { mutableStateOf(false) }
     var showAddReviewDialog by remember { mutableStateOf(false) }
     var isSubmittingReview by remember { mutableStateOf(false) }
     var reviewsRefreshTick by remember { mutableIntStateOf(0) }
@@ -306,14 +310,14 @@ fun MachineDetailsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "Przyjmuje wszystkie opakowania kaucyjne",
+                                    text = machine.lastEstimatedLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
-                                    text = "Live",
+                                    text = "Poj. ~${machine.capacity} szt.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
@@ -345,6 +349,26 @@ fun MachineDetailsScreen(
                             text = "Nawiguj do automatu",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = { showReturnDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Recycling,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Oddałem opakowania (aktualizuj zapełnienie)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
 
@@ -397,6 +421,32 @@ fun MachineDetailsScreen(
                 onAddReviewClick = { showAddReviewDialog = true },
             )
         }
+    }
+
+    if (showReturnDialog) {
+        ReturnPackagesDialog(
+            machineName = displayedMachine.name,
+            isSubmitting = isSubmittingReturn,
+            onDismiss = { showReturnDialog = false },
+            onSubmit = { itemsCount ->
+                isSubmittingReturn = true
+                scope.launch {
+                    val result = AppRepositories.packageReturnRepository.recordPackageReturn(
+                        machineId = machine.id,
+                        itemsCount = itemsCount,
+                    )
+                    isSubmittingReturn = false
+                    showReturnDialog = false
+                    result.onSuccess { updatedPct ->
+                        snackbarHostState.showSnackbar(
+                            "Zapisano +$itemsCount szt. • szacowane zapełnienie: $updatedPct%",
+                        )
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Błąd zapisu zwrotu")
+                    }
+                }
+            },
+        )
     }
 
     reportDialogType?.let { initialType ->

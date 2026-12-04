@@ -48,3 +48,21 @@ data class MachineDto(
             ?: "Szacowane po ruchu",
     )
 }
+
+/**
+ * Payload dodania lub aktualizacji kaucjomatu w tabeli `public.machines`.
+ */
+@Serializable
+data class UpsertMachineRequest(
+    val code: String,
+    val name: String,
+    @SerialName("store_name") val storeName: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val status: String,
+    @SerialName("fill_pct") val fillPct: Int,
+    @SerialName("opening_hours") val openingHours: String,
+    val capacity: Int,
+    @SerialName("photo_url") val photoUrl: String? = null,
+)

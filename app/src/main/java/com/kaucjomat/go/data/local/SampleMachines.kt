@@ -3,6 +3,7 @@ package com.kaucjomat.go.data.local
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
+import com.kaucjomat.go.domain.repository.MachineUpsertInput
 import com.kaucjomat.go.domain.usecase.deriveStatusFromFillPct
 import com.kaucjomat.go.domain.usecase.estimateNewFillPct
 import com.kaucjomat.go.location.UserLocation
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -20,6 +22,8 @@ import kotlin.math.sqrt
  * Dane startowe 4 kaucjomatów (Rzeszów) używane przed konfiguracją kluczy Supabase lub w trybie offline.
  */
 object SampleMachines {
+    private val nextId = AtomicLong(20L)
+
     private val initialMachines = listOf(
         Machine(
             id = 4L,
@@ -131,6 +135,79 @@ object SampleMachines {
             }
         }
         return nextFillPct
+    }
+
+    /**
+     * Dodaje nowy lub aktualizuje istniejący kaucjomat w trybie demo / offline.
+     */
+    fun upsertMachine(input: MachineUpsertInput): Machine? {
+        val cleanCode = input.code.trim()
+        val cleanName = input.name.trim()
+        val cleanStore = input.storeName.trim()
+        val cleanAddress = input.address.trim()
+        val cleanHours = input.openingHours.trim().ifBlank { "06:00-22:00" }
+        val boundedFill = input.fillPct.coerceIn(0, 100)
+        val boundedCapacity = input.capacity.coerceAtLeast(1)
+
+        if (input.id == null) {
+            val created = Machine(
+                id = nextId.incrementAndGet(),
+                code = cleanCode,
+                name = cleanName,
+                storeName = cleanStore,
+                address = cleanAddress,
+                latitude = input.latitude,
+                longitude = input.longitude,
+                status = input.status,
+                fillPct = boundedFill,
+                ratingAvg = 5.0,
+                ratingCount = 0,
+                openingHours = cleanHours,
+                photoUrl = input.photoUrl,
+                capacity = boundedCapacity,
+                lastEstimatedLabel = "Dodano przez administratora",
+            )
+            state.update { listOf(created) + it }
+            return created
+        }
+
+        var updatedMachine: Machine? = null
+        state.update { list ->
+            list.map { existing ->
+                if (existing.id != input.id) {
+                    existing
+                } else {
+                    existing.copy(
+                        code = cleanCode,
+                        name = cleanName,
+                        storeName = cleanStore,
+                        address = cleanAddress,
+                        latitude = input.latitude,
+                        longitude = input.longitude,
+                        status = input.status,
+                        fillPct = boundedFill,
+                        openingHours = cleanHours,
+                        photoUrl = input.photoUrl,
+                        capacity = boundedCapacity,
+                        lastEstimatedLabel = "Zaktualizowano przez admina",
+                    ).also { updatedMachine = it }
+                }
+            }
+        }
+        return updatedMachine
+    }
+
+    /**
+     * Usuwa kaucjomat o podanym identyfikatorze w trybie demo / offline.
+     */
+    fun deleteMachine(machineId: Long): Boolean {
+        var removed = false
+        state.update { list ->
+            val filtered = list.filterNot { it.id == machineId }
+            removed = filtered.size != list.size
+            filtered
+        }
+        return removed
     }
 
     private fun computeWithDistances(

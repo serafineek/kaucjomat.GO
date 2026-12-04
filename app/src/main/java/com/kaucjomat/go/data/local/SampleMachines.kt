@@ -134,6 +134,7 @@ object SampleMachines {
                 }
             }
         }
+        SampleStoreStats.recordReturn(machineId, itemsCount)
         return nextFillPct
     }
 

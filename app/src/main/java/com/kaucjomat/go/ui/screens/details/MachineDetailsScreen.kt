@@ -1,5 +1,8 @@
 package com.kaucjomat.go.ui.screens.details
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,11 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
@@ -80,10 +85,33 @@ fun MachineDetailsScreen(
     onNavigateToMachine: (Machine) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val statusStyle = machineStatusStyle(machine.status)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showPhotoDialog by remember { mutableStateOf(false) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+    var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
+    val displayedMachine = remember(machine, localPhotoUrl) {
+        machine.copy(photoUrl = localPhotoUrl)
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isUploadingPhoto = true
+        scope.launch {
+            val result = AppRepositories.photoRepository(context).uploadMachinePhoto(machine.id, uri)
+            isUploadingPhoto = false
+            result.onSuccess { uploadedUrl ->
+                localPhotoUrl = uploadedUrl
+                snackbarHostState.showSnackbar("Zaktualizowano zdjęcie kaucjomatu")
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zdjęcia")
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -198,8 +226,8 @@ fun MachineDetailsScreen(
                     }
 
                     MachinePhotoThumbnail(
-                        photoUrl = machine.photoUrl,
-                        contentDescription = "Zdjęcie ${machine.name}",
+                        photoUrl = displayedMachine.photoUrl,
+                        contentDescription = "Zdjęcie ${displayedMachine.name}",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(148.dp),
@@ -387,8 +415,14 @@ fun MachineDetailsScreen(
 
     if (showPhotoDialog) {
         MachinePhotoDialog(
-            machine = machine,
+            machine = displayedMachine,
             onDismiss = { showPhotoDialog = false },
+            onUploadPhotoClick = {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            isUploading = isUploadingPhoto,
         )
     }
 }

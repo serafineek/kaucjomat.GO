@@ -8,6 +8,10 @@ import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.location.UserLocation
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.buildJsonObject
@@ -20,6 +24,22 @@ class SupabaseMachineRepository : MachineRepository {
 
     override fun observeMachines(userLocation: UserLocation?): Flow<List<Machine>> = flow {
         emit(fetchMachines(userLocation).getOrElse { SampleMachines.withDistancesFrom(userLocation) })
+
+        val client = SupabaseClientProvider.client ?: return@flow
+        val channel = client.realtime.channel("machines-live-${System.currentTimeMillis()}")
+        try {
+            val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                table = "machines"
+            }
+            channel.subscribe()
+            changes.collect {
+                emit(fetchMachines(userLocation).getOrElse { SampleMachines.withDistancesFrom(userLocation) })
+            }
+        } catch (_: Exception) {
+            // Jeśli Realtime jest niedostępny, aplikacja pozostaje na ostatnio pobranych danych.
+        } finally {
+            runCatching { channel.unsubscribe() }
+        }
     }
 
     override suspend fun fetchMachines(userLocation: UserLocation?): Result<List<Machine>> {

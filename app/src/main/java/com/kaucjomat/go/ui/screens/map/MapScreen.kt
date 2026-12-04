@@ -30,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
@@ -56,6 +59,10 @@ fun MapScreen(
     }
     var userLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var machines by remember {
+        mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
+    }
+    var selectedMachineId by remember { mutableStateOf<Long?>(machines.firstOrNull()?.id) }
 
     val locationTracker = remember(context) {
         if (isPreview) null else LocationTracker(context)
@@ -97,6 +104,19 @@ fun MapScreen(
         }
     }
 
+    LaunchedEffect(userLocation, isPreview) {
+        if (!isPreview) {
+            AppRepositories.machineRepository
+                .observeMachines(userLocation)
+                .collect { loaded ->
+                    machines = loaded
+                    if (selectedMachineId == null || loaded.none { it.id == selectedMachineId }) {
+                        selectedMachineId = loaded.firstOrNull()?.id
+                    }
+                }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (!isPreview) {
             if (hasPermission) {
@@ -127,6 +147,19 @@ fun MapScreen(
                 hasLocationPermission = hasPermission,
                 recenterTrigger = recenterTrigger,
                 isDarkTheme = isDarkTheme,
+                machines = machines,
+                selectedMachineId = selectedMachineId,
+                onMachineSelected = { id ->
+                    selectedMachineId = id
+                    val selected = machines.firstOrNull { it.id == id }
+                    if (selected != null) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                "${selected.name} • ${selected.status.label} (${selected.fillPct}%)",
+                            )
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

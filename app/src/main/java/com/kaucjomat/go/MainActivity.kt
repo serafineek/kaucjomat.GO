@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
 import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
+import com.kaucjomat.go.ui.navigation.TopLevelDestination
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 
 class MainActivity : ComponentActivity() {
@@ -49,22 +50,25 @@ fun KaucjomatGoApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            KaucjomatBottomBar(
-                currentRoute = currentRoute,
-                onNavigate = { destination ->
-                    navController.navigate(destination.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+            if (showBottomBar) {
+                KaucjomatBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { destination ->
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         KaucjomatNavHost(

@@ -37,3 +37,13 @@ enum class TopLevelDestination(
         unselectedIcon = Icons.Outlined.PersonOutline,
     ),
 }
+
+/**
+ * Dodatkowe trasy ekranów podrzędnych w aplikacji.
+ */
+object AppRoutes {
+    const val MACHINE_ID_ARG = "machineId"
+    const val MACHINE_DETAILS = "machine/{$MACHINE_ID_ARG}"
+
+    fun machineDetails(machineId: Long): String = "machine/$machineId"
+}

@@ -50,6 +50,7 @@ import com.kaucjomat.go.ui.components.MapSearchAndFilters
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePreviewSheet
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import com.kaucjomat.go.ui.util.openExternalNavigation
 import kotlinx.coroutines.launch
 
 /**
@@ -246,6 +247,13 @@ fun MapScreen(
                     machine = machine,
                     onOpenDetails = { onOpenMachineDetails(it.id) },
                     onPhotoClick = { photoPreviewMachine = it },
+                    onNavigateClick = { target ->
+                        if (!openExternalNavigation(context, target)) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Brak aplikacji do obsługi map")
+                            }
+                        }
+                    },
                     onDismiss = { selectedMachineId = null },
                 )
             }

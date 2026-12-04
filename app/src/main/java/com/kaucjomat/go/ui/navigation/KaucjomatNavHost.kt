@@ -25,7 +25,7 @@ fun KaucjomatNavHost(
         modifier = modifier,
     ) {
         composable(TopLevelDestination.MAP.route) {
-            MapScreen()
+            MapScreen(isDarkTheme = isDarkTheme)
         }
         composable(TopLevelDestination.FAVORITES.route) {
             FavoritesScreen()

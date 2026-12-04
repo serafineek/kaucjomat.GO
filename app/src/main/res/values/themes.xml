@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.KaucjomatGo" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

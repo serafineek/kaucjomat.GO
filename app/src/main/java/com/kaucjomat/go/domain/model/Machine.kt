@@ -18,4 +18,6 @@ data class Machine(
     val openingHours: String,
     val photoUrl: String? = null,
     val distanceMeters: Int? = null,
+    val capacity: Int = 500,
+    val lastEstimatedLabel: String = "Szacowane po ruchu",
 )

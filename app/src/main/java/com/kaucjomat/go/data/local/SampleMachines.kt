@@ -3,6 +3,8 @@ package com.kaucjomat.go.data.local
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
+import com.kaucjomat.go.domain.usecase.deriveStatusFromFillPct
+import com.kaucjomat.go.domain.usecase.estimateNewFillPct
 import com.kaucjomat.go.location.UserLocation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,12 +94,43 @@ object SampleMachines {
                     machine
                 } else {
                     when (type) {
-                        ReportType.FULL -> machine.copy(status = MachineStatus.FULL, fillPct = 100)
-                        ReportType.FAULT -> machine.copy(status = MachineStatus.FAULT)
+                        ReportType.FULL -> machine.copy(
+                            status = MachineStatus.FULL,
+                            fillPct = 100,
+                            lastEstimatedLabel = "Zgłoszono przepełnienie przed chwilą",
+                        )
+                        ReportType.FAULT -> machine.copy(
+                            status = MachineStatus.FAULT,
+                            lastEstimatedLabel = "Zgłoszono awarię przed chwilą",
+                        )
                     }
                 }
             }
         }
+    }
+
+    fun recordPackageReturn(machineId: Long, itemsCount: Int): Int {
+        var nextFillPct = 0
+        state.update { list ->
+            list.map { machine ->
+                if (machine.id != machineId) {
+                    machine
+                } else {
+                    val updatedFill = estimateNewFillPct(
+                        currentFillPct = machine.fillPct,
+                        addedItems = itemsCount,
+                        capacity = machine.capacity,
+                    )
+                    nextFillPct = updatedFill
+                    machine.copy(
+                        fillPct = updatedFill,
+                        status = deriveStatusFromFillPct(machine.status, updatedFill),
+                        lastEstimatedLabel = "Szacowane po ruchu • przed chwilą",
+                    )
+                }
+            }
+        }
+        return nextFillPct
     }
 
     private fun computeWithDistances(

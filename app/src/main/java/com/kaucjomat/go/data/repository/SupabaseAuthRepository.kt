@@ -1,0 +1,134 @@
+package com.kaucjomat.go.data.repository
+
+import com.kaucjomat.go.data.remote.SupabaseClientProvider
+import com.kaucjomat.go.data.remote.dto.ProfileDto
+import com.kaucjomat.go.domain.model.UserRole
+import com.kaucjomat.go.domain.model.UserSession
+import com.kaucjomat.go.domain.repository.AuthRepository
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Repozytorium autoryzacji oparte o Supabase Auth i tabelę profili `public.profiles`
+ * (z lokalnym trybem kont testowych przed konfiguracją kluczy Supabase).
+ */
+class SupabaseAuthRepository : AuthRepository {
+    private val _session = MutableStateFlow(UserSession())
+    override val session: StateFlow<UserSession> = _session.asStateFlow()
+
+    override suspend fun signIn(email: String, password: String): Result<UserSession> {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.length < 6) {
+            return Result.failure(IllegalArgumentException("Podaj poprawny e-mail oraz hasło (min. 6 znaków)."))
+        }
+
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val role = inferLocalDemoRole(cleanEmail)
+            val localSession = UserSession(
+                userId = "local-${cleanEmail.hashCode()}",
+                email = cleanEmail,
+                displayName = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+                role = role,
+                isAuthenticated = true,
+            )
+            _session.value = localSession
+            return Result.success(localSession)
+        }
+
+        return runCatching {
+            client.auth.signInWith(Email) {
+                this.email = cleanEmail
+                this.password = password
+            }
+            val user = client.auth.currentUserOrNull()
+                ?: error("Brak aktywnej sesji użytkownika.")
+            val profile = fetchProfile(client, user.id)
+            val newSession = UserSession(
+                userId = user.id,
+                email = user.email ?: cleanEmail,
+                displayName = profile?.displayName ?: cleanEmail.substringBefore("@"),
+                role = UserRole.fromDbValue(profile?.role),
+                isAuthenticated = true,
+            )
+            _session.value = newSession
+            newSession
+        }
+    }
+
+    override suspend fun signUp(
+        email: String,
+        password: String,
+        displayName: String,
+    ): Result<UserSession> {
+        val cleanEmail = email.trim()
+        val cleanName = displayName.trim().ifBlank { cleanEmail.substringBefore("@") }
+        if (cleanEmail.isBlank() || password.length < 6) {
+            return Result.failure(IllegalArgumentException("Podaj poprawny e-mail oraz hasło (min. 6 znaków)."))
+        }
+
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val localSession = UserSession(
+                userId = "local-${cleanEmail.hashCode()}",
+                email = cleanEmail,
+                displayName = cleanName,
+                role = UserRole.USER,
+                isAuthenticated = true,
+            )
+            _session.value = localSession
+            return Result.success(localSession)
+        }
+
+        return runCatching {
+            client.auth.signUpWith(Email) {
+                this.email = cleanEmail
+                this.password = password
+                data = buildJsonObject {
+                    put("display_name", cleanName)
+                }
+            }
+            val user = client.auth.currentUserOrNull()
+            val newSession = UserSession(
+                userId = user?.id,
+                email = cleanEmail,
+                displayName = cleanName,
+                role = UserRole.USER,
+                isAuthenticated = user != null,
+            )
+            _session.value = newSession
+            newSession
+        }
+    }
+
+    override suspend fun signOut(): Result<Unit> {
+        val client = SupabaseClientProvider.client
+        return runCatching {
+            client?.auth?.signOut()
+            _session.value = UserSession()
+        }
+    }
+
+    private suspend fun fetchProfile(
+        client: io.github.jan.supabase.SupabaseClient,
+        userId: String,
+    ): ProfileDto? = runCatching {
+        client.postgrest.from("profiles")
+            .select { filter { eq("id", userId) } }
+            .decodeList<ProfileDto>()
+            .firstOrNull()
+    }.getOrNull()
+
+    private fun inferLocalDemoRole(email: String): UserRole =
+        when {
+            email.contains("admin", ignoreCase = true) -> UserRole.ADMIN
+            email.contains("sklep", ignoreCase = true) -> UserRole.STORE
+            else -> UserRole.USER
+        }
+}

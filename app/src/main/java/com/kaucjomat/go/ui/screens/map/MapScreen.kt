@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MapFilter
+import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
@@ -79,6 +81,11 @@ fun MapScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MapFilter.ALL) }
     var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
+    val session by if (isPreview) {
+        remember { mutableStateOf(UserSession()) }
+    } else {
+        AppRepositories.authRepository.session.collectAsState()
+    }
 
     val filteredMachines = remember(machines, searchQuery, selectedFilter) {
         filterMachines(
@@ -197,6 +204,7 @@ fun MapScreen(
                 onQueryChange = { searchQuery = it },
                 selectedFilter = selectedFilter,
                 onFilterSelected = { selectedFilter = it },
+                avatarInitials = session.initials,
             )
             if (filteredMachines.isEmpty()) {
                 Surface(

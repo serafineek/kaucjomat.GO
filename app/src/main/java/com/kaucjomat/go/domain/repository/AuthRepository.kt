@@ -1,0 +1,21 @@
+package com.kaucjomat.go.domain.repository
+
+import com.kaucjomat.go.domain.model.UserSession
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Kontrakt rejestracji, logowania i zarządzania sesją ról użytkowników.
+ */
+interface AuthRepository {
+    val session: StateFlow<UserSession>
+
+    suspend fun signIn(email: String, password: String): Result<UserSession>
+
+    suspend fun signUp(
+        email: String,
+        password: String,
+        displayName: String,
+    ): Result<UserSession>
+
+    suspend fun signOut(): Result<Unit>
+}

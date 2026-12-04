@@ -6,6 +6,7 @@ import com.kaucjomat.go.domain.repository.MachinePhotoRepository
 import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.ReportRepository
 import com.kaucjomat.go.domain.repository.ReviewRepository
+import com.kaucjomat.go.domain.repository.StoreApplicationRepository
 
 /**
  * Lekki kontener współdzielonych repozytoriów aplikacji.
@@ -25,6 +26,10 @@ object AppRepositories {
 
     val reviewRepository: ReviewRepository by lazy {
         SupabaseReviewRepository()
+    }
+
+    val storeApplicationRepository: StoreApplicationRepository by lazy {
+        SupabaseStoreApplicationRepository()
     }
 
     fun photoRepository(context: Context): MachinePhotoRepository =

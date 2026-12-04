@@ -44,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,12 +65,15 @@ import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.model.MachineReview
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
+import com.kaucjomat.go.ui.components.AddReviewDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
 import com.kaucjomat.go.ui.components.ReportMachineDialog
+import com.kaucjomat.go.ui.components.ReviewsSection
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.WarningAmber
 import com.kaucjomat.go.ui.theme.machineStatusStyle
@@ -89,6 +95,7 @@ fun MachineDetailsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
     val statusStyle = machineStatusStyle(machine.status)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -96,9 +103,26 @@ fun MachineDetailsScreen(
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var reportDialogType by remember { mutableStateOf<ReportType?>(null) }
     var isSubmittingReport by remember { mutableStateOf(false) }
+    var showAddReviewDialog by remember { mutableStateOf(false) }
+    var isSubmittingReview by remember { mutableStateOf(false) }
+    var reviewsRefreshTick by remember { mutableIntStateOf(0) }
+    var reviews by remember(machine.id) { mutableStateOf<List<MachineReview>>(emptyList()) }
     var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
     val displayedMachine = remember(machine, localPhotoUrl) {
         machine.copy(photoUrl = localPhotoUrl)
+    }
+    val averageRating = remember(reviews, machine.ratingAvg) {
+        if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else machine.ratingAvg
+    }
+
+    LaunchedEffect(machine.id, reviewsRefreshTick, isPreview) {
+        if (!isPreview) {
+            AppRepositories.reviewRepository
+                .observeReviews(machine.id)
+                .collect { loaded ->
+                    reviews = loaded
+                }
+        }
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -367,49 +391,11 @@ fun MachineDetailsScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "OPINIE UŻYTKOWNIKÓW",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "★ ${String.format(Locale.US, "%.1f", machine.ratingAvg)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = WarningAmber,
-                        )
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(16.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = "Liczba opinii: ${machine.ratingCount}. Pełny system ocen i komentarzy zostanie podpięty w kolejnym kroku.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            ReviewsSection(
+                averageRating = averageRating,
+                reviews = reviews,
+                onAddReviewClick = { showAddReviewDialog = true },
+            )
         }
     }
 
@@ -438,6 +424,32 @@ fun MachineDetailsScreen(
                         snackbarHostState.showSnackbar(msg)
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar(err.message ?: "Błąd wysyłania zgłoszenia")
+                    }
+                }
+            },
+        )
+    }
+
+    if (showAddReviewDialog) {
+        AddReviewDialog(
+            isSubmitting = isSubmittingReview,
+            onDismiss = { showAddReviewDialog = false },
+            onSubmit = { rating, comment ->
+                isSubmittingReview = true
+                scope.launch {
+                    val result = AppRepositories.reviewRepository.addReview(
+                        machineId = machine.id,
+                        authorName = "Użytkownik",
+                        rating = rating,
+                        comment = comment,
+                    )
+                    isSubmittingReview = false
+                    showAddReviewDialog = false
+                    result.onSuccess {
+                        reviewsRefreshTick++
+                        snackbarHostState.showSnackbar("Twoja opinia została opublikowana!")
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Błąd zapisu opinii")
                     }
                 }
             },

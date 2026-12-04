@@ -13,6 +13,7 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -23,9 +24,14 @@ import kotlinx.serialization.json.put
 class SupabaseMachineRepository : MachineRepository {
 
     override fun observeMachines(userLocation: UserLocation?): Flow<List<Machine>> = flow {
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            emitAll(SampleMachines.observeWithDistancesFrom(userLocation))
+            return@flow
+        }
+
         emit(fetchMachines(userLocation).getOrElse { SampleMachines.withDistancesFrom(userLocation) })
 
-        val client = SupabaseClientProvider.client ?: return@flow
         val channel = client.realtime.channel("machines-live-${System.currentTimeMillis()}")
         try {
             val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {

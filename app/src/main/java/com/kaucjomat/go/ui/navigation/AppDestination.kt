@@ -44,6 +44,7 @@ enum class TopLevelDestination(
 object AppRoutes {
     const val MACHINE_ID_ARG = "machineId"
     const val MACHINE_DETAILS = "machine/{$MACHINE_ID_ARG}"
+    const val STORE_APPLICATION = "store/application"
 
     fun machineDetails(machineId: Long): String = "machine/$machineId"
 }

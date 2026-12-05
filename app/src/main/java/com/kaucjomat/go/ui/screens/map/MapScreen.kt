@@ -22,9 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Navigation
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -73,6 +75,7 @@ import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePreviewSheet
 import com.kaucjomat.go.ui.components.MapLibreMapView
 import com.kaucjomat.go.ui.components.MapSearchAndFilters
+import com.kaucjomat.go.ui.components.ProposeMachineDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.util.formatDistanceMeters
 import com.kaucjomat.go.ui.util.openExternalNavigation
@@ -110,6 +113,9 @@ fun MapScreen(
     var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
     var travelMode by remember { mutableStateOf(TravelMode.WALK) }
     var activeRoute by remember { mutableStateOf<ActiveNavigationRoute?>(null) }
+    var showProposeDialog by remember { mutableStateOf(false) }
+    var isSubmittingProposal by remember { mutableStateOf(false) }
+    var proposalError by remember { mutableStateOf<String?>(null) }
 
     val session by if (isPreview) {
         remember { mutableStateOf(UserSession()) }
@@ -298,25 +304,45 @@ fun MapScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = {
-                if (hasPermission) {
-                    refreshAndCenterGps(showConfirmation = true)
-                } else {
-                    permissionLauncher.launch(LOCATION_PERMISSIONS)
-                }
-            },
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = gpsFabBottomPadding),
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.MyLocation,
-                contentDescription = "Centruj na GPS",
-            )
+            SmallFloatingActionButton(
+                onClick = {
+                    proposalError = null
+                    showProposeDialog = true
+                },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AddLocationAlt,
+                    contentDescription = "Zgłoś brakujący kaucjomat",
+                )
+            }
+
+            FloatingActionButton(
+                onClick = {
+                    if (hasPermission) {
+                        refreshAndCenterGps(showConfirmation = true)
+                    } else {
+                        permissionLauncher.launch(LOCATION_PERMISSIONS)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MyLocation,
+                    contentDescription = "Centruj na GPS",
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -342,6 +368,38 @@ fun MapScreen(
             MachinePhotoDialog(
                 machine = machine,
                 onDismiss = { photoPreviewMachine = null },
+            )
+        }
+
+        if (showProposeDialog) {
+            ProposeMachineDialog(
+                initialLocation = userLocation,
+                isSubmitting = isSubmittingProposal,
+                errorMessage = proposalError,
+                onDismiss = { showProposeDialog = false },
+                onSubmit = { storeName, address, lat, lng, openingHours, note ->
+                    scope.launch {
+                        isSubmittingProposal = true
+                        proposalError = null
+                        val result = AppRepositories.machineProposalRepository.submitProposal(
+                            storeName = storeName,
+                            address = address,
+                            latitude = lat,
+                            longitude = lng,
+                            openingHours = openingHours,
+                            note = note,
+                        )
+                        isSubmittingProposal = false
+                        result.onSuccess {
+                            showProposeDialog = false
+                            snackbarHostState.showSnackbar(
+                                "Zgłoszenie wysłane! Kaucjomat pojawi się na mapie po akceptacji admina.",
+                            )
+                        }.onFailure { err ->
+                            proposalError = err.message ?: "Nie udało się wysłać zgłoszenia."
+                        }
+                    }
+                },
             )
         }
 
@@ -428,7 +486,7 @@ private fun ActiveRouteBanner(
                     label = { Text("Pieszo") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Outlined.DirectionsWalk,
+                            imageVector = Icons.AutoMirrored.Outlined.DirectionsWalk,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

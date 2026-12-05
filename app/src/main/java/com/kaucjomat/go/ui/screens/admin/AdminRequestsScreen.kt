@@ -29,6 +29,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -38,12 +41,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,6 +57,7 @@ import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.ApplicationStatus
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.model.MachineProposal
 import com.kaucjomat.go.domain.model.StoreApplication
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
@@ -60,9 +66,8 @@ import com.kaucjomat.go.ui.theme.WarningAmberContainer
 import kotlinx.coroutines.launch
 
 /**
- * Ekran panelu administratora do weryfikacji, akceptacji i odrzucania wniosków sklepów.
+ * Ekran panelu administratora do weryfikacji wniosków sklepów oraz propozycji nowych kaucjomatów.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminRequestsScreen(
     machines: List<Machine>,
@@ -74,7 +79,10 @@ fun AdminRequestsScreen(
     val scope = rememberCoroutineScope()
 
     var applications by remember { mutableStateOf<List<StoreApplication>>(emptyList()) }
-    var processingId by remember { mutableStateOf<Long?>(null) }
+    var proposals by remember { mutableStateOf<List<MachineProposal>>(emptyList()) }
+    var processingAppId by remember { mutableStateOf<Long?>(null) }
+    var processingProposalId by remember { mutableStateOf<Long?>(null) }
+    var selectedTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isPreview) {
         if (!isPreview) {
@@ -84,29 +92,45 @@ fun AdminRequestsScreen(
         }
     }
 
-    val machineById = remember(machines) { machines.associateBy { it.id } }
-    val pendingCount = remember(applications) {
-        applications.count { it.status == ApplicationStatus.PENDING }
+    LaunchedEffect(isPreview) {
+        if (!isPreview) {
+            AppRepositories.machineProposalRepository
+                .observeAllProposals()
+                .collect { proposals = it }
+        }
     }
+
+    val machineById = remember(machines) { machines.associateBy { it.id } }
     val orderedApplications = remember(applications) {
         applications.sortedBy { it.status != ApplicationStatus.PENDING }
     }
+    val orderedProposals = remember(proposals) {
+        proposals.sortedBy { it.status != ApplicationStatus.PENDING }
+    }
+    val pendingTotal = remember(applications, proposals) {
+        applications.count { it.status == ApplicationStatus.PENDING } +
+            proposals.count { it.status == ApplicationStatus.PENDING }
+    }
 
     AdminRequestsContent(
+        selectedTab = selectedTab,
+        onTabChange = { selectedTab = it },
         applications = orderedApplications,
+        proposals = orderedProposals,
         machineById = machineById,
-        pendingCount = pendingCount,
-        processingId = processingId,
+        pendingTotal = pendingTotal,
+        processingAppId = processingAppId,
+        processingProposalId = processingProposalId,
         snackbarHostState = snackbarHostState,
         onNavigateBack = onNavigateBack,
-        onReview = { application, approved ->
+        onReviewApplication = { application, approved ->
             scope.launch {
-                processingId = application.id
+                processingAppId = application.id
                 val result = AppRepositories.storeApplicationRepository.reviewApplication(
                     applicationId = application.id,
                     approved = approved,
                 )
-                processingId = null
+                processingAppId = null
                 result.onSuccess {
                     val actionText = if (approved) {
                         "Zaakceptowano dostęp dla ${application.storeName}."
@@ -121,6 +145,28 @@ fun AdminRequestsScreen(
                 }
             }
         },
+        onReviewProposal = { proposal, approved ->
+            scope.launch {
+                processingProposalId = proposal.id
+                val result = AppRepositories.machineProposalRepository.reviewProposal(
+                    proposalId = proposal.id,
+                    approved = approved,
+                )
+                processingProposalId = null
+                result.onSuccess {
+                    val actionText = if (approved) {
+                        "Dodano ${proposal.storeName} (${proposal.address}) na mapę."
+                    } else {
+                        "Odrzucono zgłoszenie ${proposal.storeName}."
+                    }
+                    snackbarHostState.showSnackbar(actionText)
+                }.onFailure { error ->
+                    snackbarHostState.showSnackbar(
+                        error.message ?: "Nie udało się rozpatrzyć propozycji.",
+                    )
+                }
+            }
+        },
         modifier = modifier,
     )
 }
@@ -128,15 +174,27 @@ fun AdminRequestsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminRequestsContent(
+    selectedTab: Int,
+    onTabChange: (Int) -> Unit,
     applications: List<StoreApplication>,
+    proposals: List<MachineProposal>,
     machineById: Map<Long, Machine>,
-    pendingCount: Int,
-    processingId: Long?,
+    pendingTotal: Int,
+    processingAppId: Long?,
+    processingProposalId: Long?,
     snackbarHostState: SnackbarHostState,
     onNavigateBack: () -> Unit,
-    onReview: (StoreApplication, Boolean) -> Unit,
+    onReviewApplication: (StoreApplication, Boolean) -> Unit,
+    onReviewProposal: (MachineProposal, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val pendingApps = applications.count { it.status == ApplicationStatus.PENDING }
+    val pendingProposals = proposals.count { it.status == ApplicationStatus.PENDING }
+    val tabs = listOf(
+        "Wnioski sklepów ($pendingApps)",
+        "Nowe kaucjomaty ($pendingProposals)",
+    )
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -161,7 +219,7 @@ private fun AdminRequestsContent(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Weryfikacja wniosków o dostęp do statystyk",
+                            text = "Wnioski sklepów i propozycje automatów",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -174,7 +232,7 @@ private fun AdminRequestsContent(
                         modifier = Modifier.padding(end = 12.dp),
                     ) {
                         Text(
-                            text = formatPendingCountLabel(pendingCount),
+                            text = formatPendingCountLabel(pendingTotal),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -185,50 +243,96 @@ private fun AdminRequestsContent(
             )
         },
     ) { innerPadding ->
-        if (applications.isEmpty()) {
-            Box(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Outlined.AdminPanelSettings,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Brak wniosków sklepów do rozpatrzenia.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                tabs.forEachIndexed { index, title ->
+                    SegmentedButton(
+                        selected = selectedTab == index,
+                        onClick = { onTabChange(index) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(
-                    items = applications,
-                    key = { it.id },
-                ) { application ->
-                    AdminRequestCard(
-                        application = application,
-                        machine = machineById[application.machineId],
-                        isProcessing = processingId == application.id,
-                        onApprove = { onReview(application, true) },
-                        onReject = { onReview(application, false) },
-                    )
+
+            if (selectedTab == 0) {
+                if (applications.isEmpty()) {
+                    EmptyAdminListState("Brak wniosków sklepów do rozpatrzenia.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = applications, key = { it.id }) { application ->
+                            AdminRequestCard(
+                                application = application,
+                                machine = machineById[application.machineId],
+                                isProcessing = processingAppId == application.id,
+                                onApprove = { onReviewApplication(application, true) },
+                                onReject = { onReviewApplication(application, false) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                if (proposals.isEmpty()) {
+                    EmptyAdminListState("Brak propozycji nowych kaucjomatów od użytkowników.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = proposals, key = { it.id }) { proposal ->
+                            AdminProposalCard(
+                                proposal = proposal,
+                                isProcessing = processingProposalId == proposal.id,
+                                onApprove = { onReviewProposal(proposal, true) },
+                                onReject = { onReviewProposal(proposal, false) },
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyAdminListState(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Outlined.AdminPanelSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(44.dp),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -241,23 +345,7 @@ private fun AdminRequestCard(
     onApprove: () -> Unit,
     onReject: () -> Unit,
 ) {
-    val (badgeBg, badgeFg, badgeLabel) = when (application.status) {
-        ApplicationStatus.PENDING -> Triple(
-            WarningAmberContainer,
-            OnWarningAmberContainer,
-            "Oczekuje",
-        )
-        ApplicationStatus.APPROVED -> Triple(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer,
-            "Zaakceptowany",
-        )
-        ApplicationStatus.REJECTED -> Triple(
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer,
-            "Odrzucony",
-        )
-    }
+    val (badgeBg, badgeFg, badgeLabel) = statusBadgeColors(application.status)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -290,18 +378,7 @@ private fun AdminRequestCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    color = badgeBg,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
+                StatusPillBadge(label = badgeLabel, background = badgeBg, foreground = badgeFg)
             }
 
             Surface(
@@ -334,37 +411,169 @@ private fun AdminRequestCard(
             }
 
             if (application.status == ApplicationStatus.PENDING) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = onApprove,
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "Zatwierdź dostęp",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onReject,
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "Odrzuć",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                ApproveRejectActionRow(
+                    approveLabel = "Zatwierdź dostęp",
+                    isProcessing = isProcessing,
+                    onApprove = onApprove,
+                    onReject = onReject,
+                )
             }
         }
     }
 }
+
+@Composable
+private fun AdminProposalCard(
+    proposal: MachineProposal,
+    isProcessing: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+) {
+    val (badgeBg, badgeFg, badgeLabel) = statusBadgeColors(proposal.status)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = proposal.storeName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${proposal.address} • ${proposal.createdAtLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusPillBadge(label = badgeLabel, background = badgeBg, foreground = badgeFg)
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(
+                        text = "GPS: ${proposal.latitude}, ${proposal.longitude} • Godz. ${proposal.openingHours}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!proposal.note.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = proposal.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (proposal.status == ApplicationStatus.PENDING) {
+                ApproveRejectActionRow(
+                    approveLabel = "Zatwierdź na mapę",
+                    isProcessing = isProcessing,
+                    onApprove = onApprove,
+                    onReject = onReject,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApproveRejectActionRow(
+    approveLabel: String,
+    isProcessing: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(
+            onClick = onApprove,
+            enabled = !isProcessing,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                text = approveLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        OutlinedButton(
+            onClick = onReject,
+            enabled = !isProcessing,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                text = "Odrzuć",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusPillBadge(
+    label: String,
+    background: Color,
+    foreground: Color,
+) {
+    Surface(
+        color = background,
+        shape = RoundedCornerShape(999.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = foreground,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun statusBadgeColors(status: ApplicationStatus): Triple<Color, Color, String> =
+    when (status) {
+        ApplicationStatus.PENDING -> Triple(
+            WarningAmberContainer,
+            OnWarningAmberContainer,
+            "Oczekuje",
+        )
+        ApplicationStatus.APPROVED -> Triple(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            "Zaakceptowany",
+        )
+        ApplicationStatus.REJECTED -> Triple(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            "Odrzucony",
+        )
+    }
 
 private fun formatPendingCountLabel(count: Int): String {
     val mod10 = count % 10
@@ -389,24 +598,34 @@ private fun AdminRequestsScreenPreview() {
             status = ApplicationStatus.PENDING,
             createdAtLabel = "Dzisiaj, 09:40",
         ),
-        StoreApplication(
-            id = 2L,
-            machineId = 19L,
-            storeName = "Kaufland Markety",
-            nip = "899-236-72-73",
-            status = ApplicationStatus.APPROVED,
-            createdAtLabel = "Wczoraj, 16:10",
+    )
+    val sampleProposals = listOf(
+        MachineProposal(
+            id = 1L,
+            storeName = "Carrefour Express",
+            address = "ul. 3 Maja 11, Rzeszów",
+            latitude = 50.0389,
+            longitude = 22.0029,
+            openingHours = "07:00-21:00",
+            note = "Nowy automat przy wejściu.",
+            status = ApplicationStatus.PENDING,
+            createdAtLabel = "Dzisiaj, 13:15",
         ),
     )
     KaucjomatGoTheme {
         AdminRequestsContent(
+            selectedTab = 0,
+            onTabChange = {},
             applications = sampleApps,
+            proposals = sampleProposals,
             machineById = sampleMachines.associateBy { it.id },
-            pendingCount = 1,
-            processingId = null,
+            pendingTotal = 2,
+            processingAppId = null,
+            processingProposalId = null,
             snackbarHostState = remember { SnackbarHostState() },
             onNavigateBack = {},
-            onReview = { _, _ -> },
+            onReviewApplication = { _, _ -> },
+            onReviewProposal = { _, _ -> },
         )
     }
 }

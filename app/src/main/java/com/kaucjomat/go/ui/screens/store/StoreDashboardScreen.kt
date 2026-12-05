@@ -18,7 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
@@ -39,12 +42,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,11 +66,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.local.SampleStoreAlerts
 import com.kaucjomat.go.data.local.SampleStoreStats
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.HourlyBucket
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
+import com.kaucjomat.go.domain.model.StoreAlert
 import com.kaucjomat.go.domain.model.StoreMachineStats
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
@@ -90,11 +97,18 @@ fun StoreDashboardScreen(
         mutableStateOf(machines.firstOrNull()?.id)
     }
     var stats by remember { mutableStateOf<StoreMachineStats?>(null) }
+    var alerts by remember { mutableStateOf<List<StoreAlert>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var isEmptying by remember { mutableStateOf(false) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+
+    val pushEnabled by if (isPreview) {
+        remember { mutableStateOf(true) }
+    } else {
+        AppRepositories.storeAlertRepository.observePushEnabled().collectAsState(initial = true)
+    }
 
     val selectedMachine = remember(machines, selectedMachineId) {
         machines.firstOrNull { it.id == selectedMachineId } ?: machines.firstOrNull()
@@ -114,10 +128,20 @@ fun StoreDashboardScreen(
         }
     }
 
+    LaunchedEffect(selectedMachine?.id, isPreview) {
+        if (isPreview) return@LaunchedEffect
+        val targetId = selectedMachine?.id ?: return@LaunchedEffect
+        AppRepositories.storeAlertRepository
+            .observeAlerts(targetId)
+            .collect { alerts = it }
+    }
+
     StoreDashboardContent(
         machines = machines,
         selectedMachine = selectedMachine,
         stats = stats,
+        alerts = alerts,
+        pushEnabled = pushEnabled,
         isLoading = isLoading,
         isEmptying = isEmptying,
         errorMessage = errorMessage,
@@ -125,6 +149,34 @@ fun StoreDashboardScreen(
         onSelectMachine = { selectedMachineId = it.id },
         onRefresh = { refreshTick++ },
         onEmptyMachineClick = { showEmptyConfirm = true },
+        onTogglePush = { enabled ->
+            scope.launch {
+                AppRepositories.storeAlertRepository.setPushEnabled(enabled)
+                    .onSuccess {
+                        val msg = if (enabled) {
+                            "Powiadomienia PUSH sklepu włączone."
+                        } else {
+                            "Powiadomienia PUSH sklepu wyłączone."
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                    .onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            err.message ?: "Nie udało się zapisać ustawień powiadomień.",
+                        )
+                    }
+            }
+        },
+        onResolveAlert = { alert ->
+            scope.launch {
+                AppRepositories.storeAlertRepository.resolveAlert(alert.id)
+                    .onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            err.message ?: "Nie udało się oznaczyć alertu jako rozwiązany.",
+                        )
+                    }
+            }
+        },
         onNavigateBack = onNavigateBack,
         onOpenStoreApplication = onOpenStoreApplication,
         modifier = modifier,
@@ -164,6 +216,8 @@ private fun StoreDashboardContent(
     machines: List<Machine>,
     selectedMachine: Machine?,
     stats: StoreMachineStats?,
+    alerts: List<StoreAlert>,
+    pushEnabled: Boolean,
     isLoading: Boolean,
     isEmptying: Boolean,
     errorMessage: String?,
@@ -171,6 +225,8 @@ private fun StoreDashboardContent(
     onSelectMachine: (Machine) -> Unit,
     onRefresh: () -> Unit,
     onEmptyMachineClick: () -> Unit,
+    onTogglePush: (Boolean) -> Unit,
+    onResolveAlert: (StoreAlert) -> Unit,
     onNavigateBack: () -> Unit,
     onOpenStoreApplication: () -> Unit,
     modifier: Modifier = Modifier,
@@ -309,6 +365,16 @@ private fun StoreDashboardContent(
                 StoreKpiRow(stats = stats)
                 PeakHoursChartCard(stats = stats)
             }
+
+            PushNotificationSettingsCard(
+                pushEnabled = pushEnabled,
+                onTogglePush = onTogglePush,
+            )
+
+            StoreAlertsHistorySection(
+                alerts = alerts,
+                onResolveAlert = onResolveAlert,
+            )
         }
     }
 }
@@ -595,6 +661,160 @@ private fun PeakHourBar(
 }
 
 @Composable
+private fun PushNotificationSettingsCard(
+    pushEnabled: Boolean,
+    onTogglePush: (Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = if (pushEnabled) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff,
+                    contentDescription = null,
+                    tint = if (pushEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column {
+                    Text(
+                        text = "Powiadomienia PUSH o przepełnieniu",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Natychmiastowy alert na telefon kierownika sklepu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = pushEnabled,
+                onCheckedChange = onTogglePush,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StoreAlertsHistorySection(
+    alerts: List<StoreAlert>,
+    onResolveAlert: (StoreAlert) -> Unit,
+) {
+    val activeCount = remember(alerts) { alerts.count { !it.isResolved } }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Ostatnie alerty sklepu",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            if (activeCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        text = "$activeCount aktywne",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+
+        if (alerts.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Text(
+                    text = "Brak zarejestrowanych alertów dla wybranego kaucjomatu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        } else {
+            alerts.forEach { alert ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (alert.isResolved) {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                        },
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (alert.isResolved) Icons.Outlined.CheckCircle else Icons.Outlined.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (alert.isResolved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = alert.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${alert.message} • ${alert.createdAtLabel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!alert.isResolved) {
+                            TextButton(onClick = { onResolveAlert(alert) }) {
+                                Text("Rozwiąż")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyAssignedMachineCard(onOpenStoreApplication: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -642,6 +862,8 @@ private fun StoreDashboardScreenPreview() {
             machines = machines,
             selectedMachine = first,
             stats = SampleStoreStats.getForMachine(first.id),
+            alerts = SampleStoreAlerts.currentAlerts(first.id),
+            pushEnabled = true,
             isLoading = false,
             isEmptying = false,
             errorMessage = null,
@@ -649,6 +871,8 @@ private fun StoreDashboardScreenPreview() {
             onSelectMachine = {},
             onRefresh = {},
             onEmptyMachineClick = {},
+            onTogglePush = {},
+            onResolveAlert = {},
             onNavigateBack = {},
             onOpenStoreApplication = {},
         )

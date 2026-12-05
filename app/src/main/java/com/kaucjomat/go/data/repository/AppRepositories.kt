@@ -7,6 +7,7 @@ import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.PackageReturnRepository
 import com.kaucjomat.go.domain.repository.ReportRepository
 import com.kaucjomat.go.domain.repository.ReviewRepository
+import com.kaucjomat.go.domain.repository.StoreAlertRepository
 import com.kaucjomat.go.domain.repository.StoreApplicationRepository
 import com.kaucjomat.go.domain.repository.StoreStatsRepository
 
@@ -36,6 +37,10 @@ object AppRepositories {
 
     val storeApplicationRepository: StoreApplicationRepository by lazy {
         SupabaseStoreApplicationRepository()
+    }
+
+    val storeAlertRepository: StoreAlertRepository by lazy {
+        SupabaseStoreAlertRepository()
     }
 
     val storeStatsRepository: StoreStatsRepository by lazy {

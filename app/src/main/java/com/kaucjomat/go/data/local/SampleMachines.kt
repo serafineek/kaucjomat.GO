@@ -111,6 +111,18 @@ object SampleMachines {
                 }
             }
         }
+        when (type) {
+            ReportType.FULL -> SampleStoreAlerts.addAlert(
+                machineId = machineId,
+                title = "Kaucjomat pełny – wymagana obsługa",
+                message = "Użytkownik zgłosił przepełnienie automatu (100%).",
+            )
+            ReportType.FAULT -> SampleStoreAlerts.addAlert(
+                machineId = machineId,
+                title = "Zgłoszono awarię automatu",
+                message = "Użytkownik zgłosił usterkę techniczną.",
+            )
+        }
     }
 
     fun recordPackageReturn(machineId: Long, itemsCount: Int): Int {
@@ -228,6 +240,15 @@ object SampleMachines {
                     ).also { updatedMachine = it }
                 }
             }
+        }
+        if (updatedMachine != null) {
+            SampleStoreAlerts.resolveAllForMachine(machineId)
+            SampleStoreAlerts.addAlert(
+                machineId = machineId,
+                title = "Kosz opróżniony przez obsługę (0%)",
+                message = "Obsługa sklepu oznaczyła automat jako opróżniony.",
+                isResolved = true,
+            )
         }
         return updatedMachine
     }

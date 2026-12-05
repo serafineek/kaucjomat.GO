@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tło sklepu Auchan -->
+    <path android:fillColor="#E8F5E9" android:pathData="M0,0h120v120h-120z" />
+    <path android:fillColor="#E0001A" android:pathData="M0,0h120v22h-120z" />
+    <path android:fillColor="#009E49" android:pathData="M0,22h120v6h-120z" />
+    <!-- Stacja recyklingowa Auchan -->
+    <path android:fillColor="#2E7D32" android:pathData="M20,34h80v78H20z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M26,40h68v66H26z" />
+    <path android:fillColor="#1B5E20" android:pathData="M34,48h30v14H34z" />
+    <path android:fillColor="#0D1117" android:pathData="M70,46h18v18H70z" />
+    <path android:fillColor="#E0001A" android:pathData="M34,72h54v26H34z" />
+</vector>

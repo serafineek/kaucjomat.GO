@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tło sklepu Lidl -->
+    <path android:fillColor="#E3F2FD" android:pathData="M0,0h120v120h-120z" />
+    <path android:fillColor="#0050AA" android:pathData="M0,0h120v24h-120z" />
+    <path android:fillColor="#FFF000" android:pathData="M0,20h120v6h-120z" />
+    <!-- Kaucjomat wolnostojący -->
+    <path android:fillColor="#1E3A8A" android:pathData="M22,34h76v78H22z" />
+    <path android:fillColor="#EFF6FF" android:pathData="M28,40h64v66H28z" />
+    <path android:fillColor="#1B6D3D" android:pathData="M34,46h28v16H34z" />
+    <path android:fillColor="#0F172A" android:pathData="M68,45h18v18H68z" />
+    <path android:fillColor="#E60A14" android:pathData="M34,72h52v26H34z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M42,80h36v10H42z" />
+</vector>

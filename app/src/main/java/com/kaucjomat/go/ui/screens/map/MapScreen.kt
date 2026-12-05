@@ -6,18 +6,38 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.AddLocationAlt
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -35,33 +55,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.OsrmRouteRepository
 import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.ActiveNavigationRoute
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MapFilter
+import com.kaucjomat.go.domain.model.TravelMode
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
 import com.kaucjomat.go.location.hasLocationPermission
-import com.kaucjomat.go.ui.components.MapLibreMapView
-import com.kaucjomat.go.ui.components.MapSearchAndFilters
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePreviewSheet
+import com.kaucjomat.go.ui.components.MapLibreMapView
+import com.kaucjomat.go.ui.components.MapSearchAndFilters
+import com.kaucjomat.go.ui.components.ProposeMachineDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import com.kaucjomat.go.ui.util.formatDistanceMeters
 import com.kaucjomat.go.ui.util.openExternalNavigation
 import kotlinx.coroutines.launch
 
 /**
- * Główny ekran mapy z lokalizacją użytkownika oraz przyciskiem centrowania GPS.
+ * Główny ekran mapy z lokalizacją użytkownika, wbudowanym prowadzeniem po trasie
+ * oraz przyciskiem centrowania GPS.
  */
 @Composable
 fun MapScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
+    requestedNavigationMachineId: Long? = null,
+    onNavigationRequestConsumed: () -> Unit = {},
     onOpenMachineDetails: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -74,6 +103,7 @@ fun MapScreen(
     }
     var userLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var routeFocusTrigger by remember { mutableIntStateOf(0) }
     var machines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
@@ -81,6 +111,12 @@ fun MapScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MapFilter.ALL) }
     var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
+    var travelMode by remember { mutableStateOf(TravelMode.WALK) }
+    var activeRoute by remember { mutableStateOf<ActiveNavigationRoute?>(null) }
+    var showProposeDialog by remember { mutableStateOf(false) }
+    var isSubmittingProposal by remember { mutableStateOf(false) }
+    var proposalError by remember { mutableStateOf<String?>(null) }
+
     val session by if (isPreview) {
         remember { mutableStateOf(UserSession()) }
     } else {
@@ -98,7 +134,7 @@ fun MapScreen(
         filteredMachines.firstOrNull { it.id == selectedMachineId }
     }
     val gpsFabBottomPadding by animateDpAsState(
-        targetValue = if (selectedMachine != null) 224.dp else 16.dp,
+        targetValue = if (selectedMachine != null && activeRoute == null) 224.dp else 16.dp,
         label = "gpsFabBottomPadding",
     )
 
@@ -106,11 +142,29 @@ fun MapScreen(
         if (isPreview) null else LocationTracker(context)
     }
 
+    fun startRouteGuidance(target: Machine, mode: TravelMode = travelMode) {
+        travelMode = mode
+        selectedMachineId = target.id
+        scope.launch {
+            val route = OsrmRouteRepository.fetchRoute(
+                origin = userLocation,
+                destination = target,
+                mode = mode,
+            )
+            activeRoute = route
+            routeFocusTrigger++
+        }
+    }
+
     fun refreshAndCenterGps(showConfirmation: Boolean) {
         locationTracker?.fetchCurrentLocation(
             onLocationResult = { freshLocation ->
                 userLocation = freshLocation
                 recenterTrigger++
+                val currentRoute = activeRoute
+                if (currentRoute != null) {
+                    startRouteGuidance(currentRoute.targetMachine, currentRoute.travelMode)
+                }
                 if (showConfirmation) {
                     scope.launch {
                         snackbarHostState.showSnackbar("Wycentrowano mapę na Twojej lokalizacji GPS")
@@ -155,6 +209,13 @@ fun MapScreen(
         }
     }
 
+    LaunchedEffect(requestedNavigationMachineId, machines) {
+        val reqId = requestedNavigationMachineId ?: return@LaunchedEffect
+        val target = machines.firstOrNull { it.id == reqId } ?: return@LaunchedEffect
+        startRouteGuidance(target, travelMode)
+        onNavigationRequestConsumed()
+    }
+
     LaunchedEffect(Unit) {
         if (!isPreview) {
             if (hasPermission) {
@@ -187,6 +248,8 @@ fun MapScreen(
                 isDarkTheme = isDarkTheme,
                 machines = filteredMachines,
                 selectedMachineId = selectedMachineId,
+                routePoints = activeRoute?.points.orEmpty(),
+                routeFocusTrigger = routeFocusTrigger,
                 onMachineSelected = { id ->
                     selectedMachineId = id
                 },
@@ -198,54 +261,92 @@ fun MapScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MapSearchAndFilters(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                selectedFilter = selectedFilter,
-                onFilterSelected = { selectedFilter = it },
-                avatarInitials = session.initials,
-            )
-            if (filteredMachines.isEmpty()) {
-                Surface(
-                    modifier = Modifier.padding(top = 6.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 2.dp,
-                ) {
-                    Text(
-                        text = "Brak kaucjomatów pasujących do filtra",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+            val currentRoute = activeRoute
+            if (currentRoute != null) {
+                ActiveRouteBanner(
+                    route = currentRoute,
+                    onModeChange = { nextMode ->
+                        startRouteGuidance(currentRoute.targetMachine, nextMode)
+                    },
+                    onOpenGoogleMaps = {
+                        if (!openExternalNavigation(context, currentRoute.targetMachine)) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Brak aplikacji do obsługi map")
+                            }
+                        }
+                    },
+                    onStopNavigation = { activeRoute = null },
+                )
+            } else {
+                MapSearchAndFilters(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = { selectedFilter = it },
+                    avatarInitials = session.initials,
+                )
+                if (filteredMachines.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Text(
+                            text = "Brak kaucjomatów pasujących do filtra",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }
 
-        FloatingActionButton(
-            onClick = {
-                if (hasPermission) {
-                    refreshAndCenterGps(showConfirmation = true)
-                } else {
-                    permissionLauncher.launch(LOCATION_PERMISSIONS)
-                }
-            },
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = gpsFabBottomPadding),
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.MyLocation,
-                contentDescription = "Centruj na GPS",
-            )
+            SmallFloatingActionButton(
+                onClick = {
+                    proposalError = null
+                    showProposeDialog = true
+                },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AddLocationAlt,
+                    contentDescription = "Zgłoś brakujący kaucjomat",
+                )
+            }
+
+            FloatingActionButton(
+                onClick = {
+                    if (hasPermission) {
+                        refreshAndCenterGps(showConfirmation = true)
+                    } else {
+                        permissionLauncher.launch(LOCATION_PERMISSIONS)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MyLocation,
+                    contentDescription = "Centruj na GPS",
+                )
+            }
         }
 
         AnimatedVisibility(
-            visible = selectedMachine != null,
+            visible = selectedMachine != null && activeRoute == null,
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -256,11 +357,7 @@ fun MapScreen(
                     onOpenDetails = { onOpenMachineDetails(it.id) },
                     onPhotoClick = { photoPreviewMachine = it },
                     onNavigateClick = { target ->
-                        if (!openExternalNavigation(context, target)) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Brak aplikacji do obsługi map")
-                            }
-                        }
+                        startRouteGuidance(target, travelMode)
                     },
                     onDismiss = { selectedMachineId = null },
                 )
@@ -274,12 +371,158 @@ fun MapScreen(
             )
         }
 
+        if (showProposeDialog) {
+            ProposeMachineDialog(
+                initialLocation = userLocation,
+                isSubmitting = isSubmittingProposal,
+                errorMessage = proposalError,
+                onDismiss = { showProposeDialog = false },
+                onSubmit = { storeName, address, lat, lng, openingHours, note ->
+                    scope.launch {
+                        isSubmittingProposal = true
+                        proposalError = null
+                        val result = AppRepositories.machineProposalRepository.submitProposal(
+                            storeName = storeName,
+                            address = address,
+                            latitude = lat,
+                            longitude = lng,
+                            openingHours = openingHours,
+                            note = note,
+                        )
+                        isSubmittingProposal = false
+                        result.onSuccess {
+                            showProposeDialog = false
+                            snackbarHostState.showSnackbar(
+                                "Zgłoszenie wysłane! Kaucjomat pojawi się na mapie po akceptacji admina.",
+                            )
+                        }.onFailure { err ->
+                            proposalError = err.message ?: "Nie udało się wysłać zgłoszenia."
+                        }
+                    }
+                },
+            )
+        }
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (selectedMachine != null) 232.dp else 84.dp, start = 16.dp, end = 16.dp),
+                .padding(
+                    bottom = if (selectedMachine != null && activeRoute == null) 232.dp else 84.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                ),
         )
+    }
+}
+
+@Composable
+private fun ActiveRouteBanner(
+    route: ActiveNavigationRoute,
+    onModeChange: (TravelMode) -> Unit,
+    onOpenGoogleMaps: () -> Unit,
+    onStopNavigation: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Navigation,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Do celu: ${formatDistanceMeters(route.distanceMeters)} • ok. ${route.durationMinutes} min",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = route.targetMachine.storeName +
+                                if (route.isFallbackLine) " (linia prosta offline)" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onStopNavigation) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Zakończ prowadzenie",
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = route.travelMode == TravelMode.WALK,
+                    onClick = { onModeChange(TravelMode.WALK) },
+                    label = { Text("Pieszo") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.DirectionsWalk,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+                FilterChip(
+                    selected = route.travelMode == TravelMode.DRIVE,
+                    onClick = { onModeChange(TravelMode.DRIVE) },
+                    label = { Text("Auto") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.DirectionsCar,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                OutlinedButton(
+                    onClick = onOpenGoogleMaps,
+                    modifier = Modifier.height(34.dp),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Map,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Google Maps",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
     }
 }
 

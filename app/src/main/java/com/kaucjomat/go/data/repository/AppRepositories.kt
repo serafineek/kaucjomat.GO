@@ -4,6 +4,7 @@ import android.content.Context
 import com.kaucjomat.go.domain.repository.AuthRepository
 import com.kaucjomat.go.domain.repository.DeviceTokenRepository
 import com.kaucjomat.go.domain.repository.MachinePhotoRepository
+import com.kaucjomat.go.domain.repository.MachineProposalRepository
 import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.PackageReturnRepository
 import com.kaucjomat.go.domain.repository.ReportRepository
@@ -22,6 +23,10 @@ object AppRepositories {
 
     val machineRepository: MachineRepository by lazy {
         SupabaseMachineRepository()
+    }
+
+    val machineProposalRepository: MachineProposalRepository by lazy {
+        SupabaseMachineProposalRepository()
     }
 
     val packageReturnRepository: PackageReturnRepository by lazy {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -49,6 +50,7 @@ fun KaucjomatNavHost(
     var allMachines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
+    var requestedNavMachineId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(isPreview) {
         if (!isPreview) {
@@ -68,6 +70,8 @@ fun KaucjomatNavHost(
         composable(TopLevelDestination.MAP.route) {
             MapScreen(
                 isDarkTheme = isDarkTheme,
+                requestedNavigationMachineId = requestedNavMachineId,
+                onNavigationRequestConsumed = { requestedNavMachineId = null },
                 onOpenMachineDetails = { machineId ->
                     navController.navigate(AppRoutes.machineDetails(machineId))
                 },
@@ -147,6 +151,16 @@ fun KaucjomatNavHost(
                 isFavorite = favoriteIds.contains(machine.id),
                 onToggleFavorite = {
                     favoritesStore?.toggleFavorite(machine.id)
+                },
+                onNavigateToMachine = { target ->
+                    requestedNavMachineId = target.id
+                    navController.navigate(TopLevelDestination.MAP.route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
                 },
                 onNavigateBack = { navController.popBackStack() },
             )

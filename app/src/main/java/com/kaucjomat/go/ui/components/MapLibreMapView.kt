@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -25,9 +26,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.location.UserLocation
+import com.kaucjomat.go.ui.util.MachinePhotoFallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
@@ -52,7 +55,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-private const val DEFAULT_MAPLIBRE_ZOOM = 13.5
+private const val DEFAULT_MAPLIBRE_ZOOM = 13.8
 private const val MACHINES_SOURCE_ID = "kaucjomat-machines-source"
 private const val MACHINES_LAYER_ID = "kaucjomat-machines-layer"
 private const val ROUTE_SOURCE_ID = "kaucjomat-route-source"
@@ -61,12 +64,13 @@ private const val PROP_MACHINE_ID = "machine_id"
 private const val PROP_PIN_IMAGE_ID = "pin_image_id"
 
 /**
- * Widok wektorowej mapy MapLibre z warstwą GPS, linią trasy nawigacji oraz pinezkami ze zdjęciem.
+ * Widok wektorowej mapy MapLibre z auto-centrowaniem GPS, linią trasy oraz pinezkami ze zdjęciem.
  */
 @Composable
 fun MapLibreMapView(
     centerLocation: UserLocation,
     hasLocationPermission: Boolean,
+    hasGpsFix: Boolean,
     recenterTrigger: Int,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
@@ -89,7 +93,9 @@ fun MapLibreMapView(
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
-    val photoBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
+    var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
+    val machinePinPhotos = remember { mutableStateMapOf<Long, Bitmap>() }
+    val loadedSourceKeys = remember { mutableStateMapOf<Long, String>() }
     var photoRevision by remember { mutableIntStateOf(0) }
     val styleUrl = MapLibreStyle.styleUrl(isDarkTheme)
 
@@ -128,18 +134,61 @@ fun MapLibreMapView(
         }
     }
 
-    LaunchedEffect(machines) {
-        val urlsToLoad = machines.mapNotNull { it.photoUrl?.takeIf { url -> url.isNotBlank() } }
-            .distinct()
-            .filterNot { photoBitmaps.containsKey(it) }
-        if (urlsToLoad.isEmpty()) return@LaunchedEffect
+    // Natychmiastowe centrowanie mapy przy pierwszym odczycie GPS oraz przy każdym kliknięciu przycisku GPS
+    LaunchedEffect(mapLibreMap, hasGpsFix, recenterTrigger, centerLocation) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val shouldCenterInitial = hasGpsFix && !hasAutoCenteredOnGps
+        val shouldCenterManual = recenterTrigger > 0
+        if (shouldCenterInitial || shouldCenterManual) {
+            if (shouldCenterInitial) {
+                hasAutoCenteredOnGps = true
+            }
+            val targetPosition = CameraPosition.Builder()
+                .target(LatLng(centerLocation.latitude, centerLocation.longitude))
+                .zoom(DEFAULT_MAPLIBRE_ZOOM)
+                .build()
+            map.animateCamera(CameraUpdateFactory.newCameraPosition(targetPosition), 650)
+        }
+    }
 
+    LaunchedEffect(machines, selectedMachineId) {
+        if (machines.isEmpty()) return@LaunchedEffect
         val imageLoader = ImageLoader(context)
-        urlsToLoad.forEach { url ->
-            val loaded = withContext(Dispatchers.IO) {
+
+        // Najpierw podstawowe ikony zapasowe, żeby pinezki od razu były bogate wizualnie
+        machines.forEach { machine ->
+            if (!machinePinPhotos.containsKey(machine.id)) {
+                val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
+                val fallbackBitmap = runCatching {
+                    ContextCompat.getDrawable(context, fallbackRes)?.toBitmap(96, 96)
+                }.getOrNull()
+                if (fallbackBitmap != null) {
+                    machinePinPhotos[machine.id] = fallbackBitmap
+                    loadedSourceKeys[machine.id] = "fallback_$fallbackRes"
+                    photoRevision++
+                }
+            }
+        }
+
+        // Następnie własne zdjęcia lub zdjęcia lokalizacji z Google Places dla najbliższych punktów i wybranego
+        val priorityTargets = (machines.take(15) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
+            .distinctBy { it.id }
+
+        priorityTargets.forEach { machine ->
+            val explicitUrl = machine.photoUrl?.takeIf { it.isNotBlank() }
+            val resolvedUrl = explicitUrl ?: GooglePlacePhotoResolver.resolvePhotoUrl(
+                storeName = machine.storeName,
+                address = machine.address,
+                latitude = machine.latitude,
+                longitude = machine.longitude,
+            ) ?: return@forEach
+
+            if (loadedSourceKeys[machine.id] == resolvedUrl) return@forEach
+
+            val loadedBitmap = withContext(Dispatchers.IO) {
                 runCatching {
                     val request = ImageRequest.Builder(context)
-                        .data(url)
+                        .data(resolvedUrl)
                         .allowHardware(false)
                         .size(120, 120)
                         .build()
@@ -148,8 +197,10 @@ fun MapLibreMapView(
                     (drawable as? BitmapDrawable)?.bitmap ?: drawable?.toBitmap(120, 120)
                 }.getOrNull()
             }
-            if (loaded != null) {
-                photoBitmaps[url] = loaded
+
+            if (loadedBitmap != null) {
+                machinePinPhotos[machine.id] = loadedBitmap
+                loadedSourceKeys[machine.id] = resolvedUrl
                 photoRevision++
             }
         }
@@ -163,7 +214,7 @@ fun MapLibreMapView(
             style = style,
             machines = machines,
             selectedMachineId = selectedMachineId,
-            photoBitmaps = photoBitmaps,
+            machinePinPhotos = machinePinPhotos,
         )
     }
 
@@ -182,17 +233,6 @@ fun MapLibreMapView(
             runCatching {
                 map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), paddingPx), 700)
             }
-        }
-    }
-
-    LaunchedEffect(mapLibreMap, recenterTrigger) {
-        val map = mapLibreMap ?: return@LaunchedEffect
-        if (recenterTrigger > 0) {
-            val targetPosition = CameraPosition.Builder()
-                .target(LatLng(centerLocation.latitude, centerLocation.longitude))
-                .zoom(DEFAULT_MAPLIBRE_ZOOM)
-                .build()
-            map.animateCamera(CameraUpdateFactory.newCameraPosition(targetPosition), 600)
         }
     }
 
@@ -224,12 +264,12 @@ private fun renderMachinePins(
     style: Style,
     machines: List<Machine>,
     selectedMachineId: Long?,
-    photoBitmaps: Map<String, Bitmap>,
+    machinePinPhotos: Map<Long, Bitmap>,
 ) {
     val features = machines.map { machine ->
         val isSelected = machine.id == selectedMachineId
-        val photo = machine.photoUrl?.let { photoBitmaps[it] }
-        val imageId = MachinePinRenderer.pinImageId(machine, isSelected, photo != null)
+        val photo = machinePinPhotos[machine.id]
+        val imageId = "${MachinePinRenderer.pinImageId(machine, isSelected, photo != null)}_${photo?.generationId ?: 0}"
         if (style.getImage(imageId) == null) {
             style.addImage(
                 imageId,

@@ -43,7 +43,9 @@ import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.OnWarningAmberContainer
 import com.kaucjomat.go.ui.theme.WarningAmberContainer
 import com.kaucjomat.go.ui.theme.machineStatusStyle
+import com.kaucjomat.go.ui.util.MachinePhotoFallback
 import com.kaucjomat.go.ui.util.formatDistanceWithWalkTime
+import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
 import java.util.Locale
 
 /**
@@ -100,15 +102,17 @@ fun MachinePreviewSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(machine)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 MachinePhotoThumbnail(
-                    photoUrl = machine.photoUrl,
+                    photoUrl = resolvedPhotoUrl,
                     contentDescription = "Zdjęcie ${machine.name}",
                     modifier = Modifier.size(72.dp),
+                    fallbackDrawableRes = MachinePhotoFallback.drawableResFor(machine),
                     onClick = { onPhotoClick(machine) },
                 )
 

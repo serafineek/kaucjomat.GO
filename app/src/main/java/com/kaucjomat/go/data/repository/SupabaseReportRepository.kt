@@ -1,7 +1,9 @@
 package com.kaucjomat.go.data.repository
 
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.StoreOverflowNotifier
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
+import com.kaucjomat.go.data.remote.SupabaseOverflowNotifier
 import com.kaucjomat.go.domain.model.ReportType
 import com.kaucjomat.go.domain.repository.ReportRepository
 import io.github.jan.supabase.postgrest.postgrest
@@ -10,9 +12,11 @@ import kotlinx.serialization.json.put
 
 /**
  * Wysyła zgłoszenie przepełnienia lub awarii przez RPC `submit_machine_report` w Supabase
- * (z aktualizacją lokalnego stanu zapasowego w trybie offline).
+ * oraz wyzwala Edge Function `notify-store-overflow` przy przepełnieniu (100%).
  */
-class SupabaseReportRepository : ReportRepository {
+class SupabaseReportRepository(
+    private val overflowNotifier: StoreOverflowNotifier = SupabaseOverflowNotifier(),
+) : ReportRepository {
 
     override suspend fun submitReport(
         machineId: Long,
@@ -22,6 +26,9 @@ class SupabaseReportRepository : ReportRepository {
         val client = SupabaseClientProvider.client
         if (client == null) {
             SampleMachines.applyReport(machineId, type)
+            if (type == ReportType.FULL) {
+                runCatching { overflowNotifier.notifyOverflow(machineId, note) }
+            }
             return Result.success(Unit)
         }
 
@@ -34,6 +41,9 @@ class SupabaseReportRepository : ReportRepository {
                 }
             }
             client.postgrest.rpc("submit_machine_report", params)
+            if (type == ReportType.FULL) {
+                runCatching { overflowNotifier.notifyOverflow(machineId, note) }
+            }
             Unit
         }
     }

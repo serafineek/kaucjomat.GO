@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tło galerii / punktu miejskiego -->
+    <path android:fillColor="#F1F8E9" android:pathData="M0,0h120v120h-120z" />
+    <path android:fillColor="#1B6D3D" android:pathData="M0,0h120v26h-120z" />
+    <!-- Punkt kaucjomatu w galerii -->
+    <path android:fillColor="#33691E" android:pathData="M24,34h72v78H24z" />
+    <path android:fillColor="#F9FBE7" android:pathData="M30,40h60v66H30z" />
+    <path android:fillColor="#1B6D3D" android:pathData="M36,48h24v16H36z" />
+    <path android:fillColor="#212121" android:pathData="M66,46h18v18H66z" />
+    <path android:fillColor="#A3F5B8" android:pathData="M36,74h48v22H36z" />
+</vector>

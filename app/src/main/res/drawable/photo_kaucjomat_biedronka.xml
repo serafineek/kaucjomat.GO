@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Tło sklepu Biedronka -->
+    <path android:fillColor="#FFF8E1" android:pathData="M0,0h120v120h-120z" />
+    <path android:fillColor="#FBC02D" android:pathData="M0,0h120v24h-120z" />
+    <path android:fillColor="#D32F2F" android:pathData="M0,20h120v6h-120z" />
+    <!-- Obudowa automatu -->
+    <path android:fillColor="#263238" android:pathData="M24,34h72c3,0 6,3 6,6v72H18V40c0,-3 3,-6 6,-6z" />
+    <path android:fillColor="#37474F" android:pathData="M26,38h68v70H26z" />
+    <!-- Otwór wrzutowy + ekran -->
+    <path android:fillColor="#4CAF50" android:pathData="M34,48h26v18H34z" />
+    <path android:fillColor="#111111" android:pathData="M68,46h18v18H68z" />
+    <path android:fillColor="#A5D6A7" android:pathData="M73,51a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+    <!-- Butelka przy podajniku -->
+    <path android:fillColor="#E8F5E9" android:pathData="M41,78h12v22H41z" />
+    <path android:fillColor="#D32F2F" android:pathData="M70,74h16v24H70z" />
+</vector>

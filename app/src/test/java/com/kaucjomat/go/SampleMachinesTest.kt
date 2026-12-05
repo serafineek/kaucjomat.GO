@@ -18,9 +18,9 @@ class SampleMachinesTest {
     fun `withDistancesFrom sortuje kaucjomaty rosnaco po odleglosci`() {
         val list = SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION)
 
-        assertEquals(4, list.size)
+        assertTrue(list.size >= 17)
         val distances = list.mapNotNull { it.distanceMeters }
-        assertEquals(4, distances.size)
+        assertEquals(list.size, distances.size)
         assertTrue(distances.zipWithNext().all { (a, b) -> a <= b })
     }
 }

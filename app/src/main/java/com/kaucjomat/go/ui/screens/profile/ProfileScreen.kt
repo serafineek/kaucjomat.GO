@@ -1,6 +1,7 @@
 package com.kaucjomat.go.ui.screens.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,12 +44,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +95,17 @@ fun ProfileScreen(
     var showAuthDialog by remember { mutableStateOf(false) }
     var isAuthSubmitting by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var demoModeUnlocked by rememberSaveable { mutableStateOf(false) }
+    var secretTapCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(session.role, session.isAuthenticated) {
+        if (session.role == UserRole.ADMIN) {
+            demoModeUnlocked = true
+        } else if (!session.isAuthenticated) {
+            demoModeUnlocked = false
+            secretTapCount = 0
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
@@ -97,6 +113,18 @@ fun ProfileScreen(
                 Text(
                     text = "Profil",
                     style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                if (BuildConfig.DEBUG) {
+                                    secretTapCount++
+                                    if (secretTapCount >= 5) {
+                                        demoModeUnlocked = true
+                                    }
+                                }
+                            },
+                        )
+                    },
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -256,7 +284,7 @@ fun ProfileScreen(
                 }
             }
 
-            if (BuildConfig.DEBUG || !SupabaseClientProvider.isConfigured) {
+            if (demoModeUnlocked || session.role == UserRole.ADMIN) {
                 DemoRoleSwitcherCard(
                     currentRole = session.role,
                     isAuthenticated = session.isAuthenticated,

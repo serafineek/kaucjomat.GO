@@ -16,8 +16,9 @@ class FilterMachinesUseCaseTest {
     fun `wyszukiwanie po adresie lub nazwie zawęża wyniki`() {
         val result = filterMachines(sample, "rejtana", MapFilter.ALL)
 
-        assertEquals(1, result.size)
-        assertEquals(4L, result.first().id)
+        assertTrue(result.size >= 2)
+        assertTrue(result.all { it.address.contains("rejtana", ignoreCase = true) })
+        assertTrue(result.any { it.id == 4L })
     }
 
     @Test

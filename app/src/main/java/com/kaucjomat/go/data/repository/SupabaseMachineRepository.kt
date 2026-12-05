@@ -59,7 +59,7 @@ class SupabaseMachineRepository : MachineRepository {
                 val params = buildJsonObject {
                     put("user_lat", userLocation.latitude)
                     put("user_lng", userLocation.longitude)
-                    put("max_distance_meters", 50_000)
+                    put("max_distance_meters", 200_000)
                 }
                 client.postgrest.rpc("get_nearest_machines", params).decodeList<MachineDto>()
             } else {

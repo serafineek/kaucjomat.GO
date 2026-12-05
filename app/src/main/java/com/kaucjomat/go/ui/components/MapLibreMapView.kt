@@ -186,13 +186,8 @@ fun MapLibreMapView(
         coroutineScope {
             priorityTargets.map { machine ->
                 async(Dispatchers.IO) {
-                    val resolvedUrl = LocationPhotoResolver.resolvePhotoUrl(
-                        explicitPhotoUrl = machine.photoUrl,
-                        storeName = machine.storeName,
-                        address = machine.address,
-                        latitude = machine.latitude,
-                        longitude = machine.longitude,
-                    ) ?: return@async null
+                    val resolvedUrl = LocationPhotoResolver.resolveForMachine(machine)
+                        ?: return@async null
 
                     if (loadedSourceKeys[machine.id] == resolvedUrl) return@async null
 

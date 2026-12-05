@@ -34,4 +34,6 @@ interface MachineRepository {
     suspend fun upsertMachine(input: MachineUpsertInput): Result<Machine>
 
     suspend fun deleteMachine(machineId: Long): Result<Unit>
+
+    suspend fun markMachineEmptied(machineId: Long): Result<Machine>
 }

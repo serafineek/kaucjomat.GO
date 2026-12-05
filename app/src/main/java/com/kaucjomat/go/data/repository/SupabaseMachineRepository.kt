@@ -159,4 +159,23 @@ class SupabaseMachineRepository : MachineRepository {
                 }
         }
     }
+
+    override suspend fun markMachineEmptied(machineId: Long): Result<Machine> {
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val updated = SampleMachines.markMachineEmptied(machineId)
+                ?: return Result.failure(IllegalArgumentException("Nie znaleziono kaucjomatu o id $machineId."))
+            return Result.success(updated)
+        }
+
+        return runCatching {
+            val params = buildJsonObject {
+                put("p_machine_id", machineId)
+            }
+            client.postgrest
+                .rpc("mark_machine_emptied", params)
+                .decodeAs<MachineDto>()
+                .toDomain()
+        }
+    }
 }

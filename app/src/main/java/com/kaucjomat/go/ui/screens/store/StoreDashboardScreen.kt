@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -69,6 +68,7 @@ import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.StoreMachineStats
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
+import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlinx.coroutines.launch
 
@@ -132,47 +132,26 @@ fun StoreDashboardScreen(
 
     val confirmTarget = selectedMachine
     if (showEmptyConfirm && confirmTarget != null) {
-        AlertDialog(
-            onDismissRequest = { if (!isEmptying) showEmptyConfirm = false },
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Oznaczyć jako opróżniony?") },
-            text = {
-                Text(
-                    "Operacja zresetuje zapełnienie automatu ${confirmTarget.name} do 0% " +
-                        "i przywróci status Sprawny dla wszystkich użytkowników na mapie.",
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = !isEmptying,
-                    onClick = {
-                        showEmptyConfirm = false
-                        isEmptying = true
-                        scope.launch {
-                            val result = AppRepositories.machineRepository.markMachineEmptied(confirmTarget.id)
-                            isEmptying = false
-                            result.onSuccess { updated ->
-                                refreshTick++
-                                snackbarHostState.showSnackbar(
-                                    "Oznaczono ${updated.name} jako opróżniony (0%).",
-                                )
-                            }.onFailure { err ->
-                                snackbarHostState.showSnackbar(
-                                    err.message ?: "Nie udało się oznaczyć opróżnienia.",
-                                )
-                            }
-                        }
-                    },
-                ) {
-                    Text("Opróżnij (0%)")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isEmptying,
-                    onClick = { showEmptyConfirm = false },
-                ) {
-                    Text("Anuluj")
+        EmptyMachineConfirmationDialog(
+            machineName = confirmTarget.name,
+            isEmptying = isEmptying,
+            onDismiss = { showEmptyConfirm = false },
+            onConfirm = {
+                showEmptyConfirm = false
+                isEmptying = true
+                scope.launch {
+                    val result = AppRepositories.machineRepository.markMachineEmptied(confirmTarget.id)
+                    isEmptying = false
+                    result.onSuccess { updated ->
+                        refreshTick++
+                        snackbarHostState.showSnackbar(
+                            "Oznaczono ${updated.name} jako opróżniony (0%).",
+                        )
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            err.message ?: "Nie udało się oznaczyć opróżnienia.",
+                        )
+                    }
                 }
             },
         )

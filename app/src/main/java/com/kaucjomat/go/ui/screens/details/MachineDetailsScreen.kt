@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.NearMe
@@ -46,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +71,11 @@ import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineReview
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
+import com.kaucjomat.go.domain.model.UserRole
+import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
+import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
 import com.kaucjomat.go.ui.components.ReportMachineDialog
@@ -98,6 +103,11 @@ fun MachineDetailsScreen(
 ) {
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
+    val session by if (isPreview) {
+        remember { mutableStateOf(UserSession()) }
+    } else {
+        AppRepositories.authRepository.session.collectAsState()
+    }
     val statusStyle = machineStatusStyle(machine.status)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -107,6 +117,8 @@ fun MachineDetailsScreen(
     var isSubmittingReport by remember { mutableStateOf(false) }
     var showReturnDialog by remember { mutableStateOf(false) }
     var isSubmittingReturn by remember { mutableStateOf(false) }
+    var showEmptyConfirm by remember { mutableStateOf(false) }
+    var isEmptying by remember { mutableStateOf(false) }
     var showAddReviewDialog by remember { mutableStateOf(false) }
     var isSubmittingReview by remember { mutableStateOf(false) }
     var reviewsRefreshTick by remember { mutableIntStateOf(0) }
@@ -412,6 +424,34 @@ fun MachineDetailsScreen(
                             )
                         }
                     }
+
+                    if (session.role == UserRole.STORE || session.role == UserRole.ADMIN) {
+                        val alreadyEmpty = machine.fillPct == 0 && machine.status == MachineStatus.WORKING
+                        FilledTonalButton(
+                            onClick = { showEmptyConfirm = true },
+                            enabled = !isEmptying && !alreadyEmpty,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CleaningServices,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when {
+                                    isEmptying -> "Oznaczanie opróżnienia..."
+                                    alreadyEmpty -> "Automat opróżniony (0%)"
+                                    else -> "Oznacz jako opróżniony (0%)"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -516,6 +556,31 @@ fun MachineDetailsScreen(
                 )
             },
             isUploading = isUploadingPhoto,
+        )
+    }
+
+    if (showEmptyConfirm) {
+        EmptyMachineConfirmationDialog(
+            machineName = machine.name,
+            isEmptying = isEmptying,
+            onDismiss = { showEmptyConfirm = false },
+            onConfirm = {
+                showEmptyConfirm = false
+                isEmptying = true
+                scope.launch {
+                    val result = AppRepositories.machineRepository.markMachineEmptied(machine.id)
+                    isEmptying = false
+                    result.onSuccess { updated ->
+                        snackbarHostState.showSnackbar(
+                            "Oznaczono ${updated.name} jako opróżniony (0%).",
+                        )
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            err.message ?: "Nie udało się oznaczyć opróżnienia.",
+                        )
+                    }
+                }
+            },
         )
     }
 }

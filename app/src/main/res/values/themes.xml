@@ -1,3 +1,9 @@
 <resources>
     <style name="Theme.KaucjomatGo" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.KaucjomatGo.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#1B6D3D</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.KaucjomatGo</item>
+    </style>
 </resources>

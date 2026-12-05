@@ -22,3 +22,4 @@ captures/
 *.jks
 *.keystore
 !debug.keystore
+keystore.properties

@@ -71,7 +71,10 @@ class SupabaseDeviceTokenRepository : DeviceTokenRepository {
     private fun ensureFirebaseInitialized(context: Context): Boolean {
         if (FirebaseApp.getApps(context).isNotEmpty()) return true
         val options = runCatching { FirebaseOptions.fromResource(context) }.getOrNull() ?: return false
-        return runCatching { FirebaseApp.initializeApp(context, options) != null }.getOrDefault(false)
+        return runCatching {
+            FirebaseApp.initializeApp(context, options)
+            true
+        }.getOrDefault(false)
     }
 
     private suspend fun fetchFirebaseToken(): String? = suspendCancellableCoroutine { cont ->

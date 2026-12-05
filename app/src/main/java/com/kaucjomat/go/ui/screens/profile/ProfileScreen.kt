@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EditLocationAlt
@@ -68,6 +69,7 @@ fun ProfileScreen(
     onToggleDarkTheme: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onOpenStoreApplication: () -> Unit = {},
+    onOpenStoreDashboard: () -> Unit = {},
     onOpenAdminRequests: () -> Unit = {},
     onOpenAdminMachines: () -> Unit = {},
 ) {
@@ -294,17 +296,32 @@ fun ProfileScreen(
                 }
             }
 
+            if (session.role == UserRole.STORE || session.role == UserRole.ADMIN) {
+                RoleShortcutCard(
+                    title = "Panel sklepu — statystyki kaucjomatu",
+                    subtitle = "KPI zwrotów, średni czas opróżniania i godziny szczytu",
+                    icon = Icons.Outlined.BarChart,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onOpenStoreDashboard,
+                )
+            }
+
             if (session.role == UserRole.ADMIN) {
-                AdminShortcutCard(
+                RoleShortcutCard(
                     title = "Panel administratora — wnioski sklepów",
                     subtitle = "Weryfikuj zgłoszenia i przydzielaj dostęp sklepom",
                     icon = Icons.Outlined.AdminPanelSettings,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     onClick = onOpenAdminRequests,
                 )
-                AdminShortcutCard(
+                RoleShortcutCard(
                     title = "Panel administratora — zarządzanie kaucjomatami",
                     subtitle = "Dodawaj, edytuj ze zdjęciem i usuwaj punkty na mapie",
                     icon = Icons.Outlined.EditLocationAlt,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     onClick = onOpenAdminMachines,
                 )
             }
@@ -347,19 +364,19 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun AdminShortcutCard(
+private fun RoleShortcutCard(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Row(
             modifier = Modifier
@@ -376,26 +393,26 @@ private fun AdminShortcutCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    tint = contentColor,
                 )
                 Column {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = contentColor,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                        color = contentColor.copy(alpha = 0.85f),
                     )
                 }
             }
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                tint = contentColor,
             )
         }
     }

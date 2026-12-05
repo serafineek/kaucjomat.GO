@@ -26,6 +26,7 @@ import com.kaucjomat.go.ui.screens.favorites.FavoritesScreen
 import com.kaucjomat.go.ui.screens.map.MapScreen
 import com.kaucjomat.go.ui.screens.profile.ProfileScreen
 import com.kaucjomat.go.ui.screens.store.StoreApplicationScreen
+import com.kaucjomat.go.ui.screens.store.StoreDashboardScreen
 
 /**
  * Główny graf nawigacji między ekranami aplikacji kaucjomat.go.
@@ -93,6 +94,9 @@ fun KaucjomatNavHost(
                 onOpenStoreApplication = {
                     navController.navigate(AppRoutes.STORE_APPLICATION)
                 },
+                onOpenStoreDashboard = {
+                    navController.navigate(AppRoutes.STORE_DASHBOARD)
+                },
                 onOpenAdminRequests = {
                     navController.navigate(AppRoutes.ADMIN_REQUESTS)
                 },
@@ -105,6 +109,15 @@ fun KaucjomatNavHost(
             StoreApplicationScreen(
                 machines = allMachines,
                 onNavigateBack = { navController.popBackStack() },
+            )
+        }
+        composable(AppRoutes.STORE_DASHBOARD) {
+            StoreDashboardScreen(
+                machines = allMachines,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenStoreApplication = {
+                    navController.navigate(AppRoutes.STORE_APPLICATION)
+                },
             )
         }
         composable(AppRoutes.ADMIN_REQUESTS) {

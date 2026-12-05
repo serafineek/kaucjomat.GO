@@ -2,11 +2,15 @@ package com.kaucjomat.go.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,15 +18,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.location.UserLocation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -30,22 +42,26 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-private const val DEFAULT_MAPLIBRE_ZOOM = 14.5
+private const val DEFAULT_MAPLIBRE_ZOOM = 13.5
 private const val MACHINES_SOURCE_ID = "kaucjomat-machines-source"
 private const val MACHINES_LAYER_ID = "kaucjomat-machines-layer"
+private const val ROUTE_SOURCE_ID = "kaucjomat-route-source"
+private const val ROUTE_LAYER_ID = "kaucjomat-route-layer"
 private const val PROP_MACHINE_ID = "machine_id"
 private const val PROP_PIN_IMAGE_ID = "pin_image_id"
 
 /**
- * Widok wektorowej mapy MapLibre z warstwą GPS oraz pinezkami statusów kaucjomatów.
+ * Widok wektorowej mapy MapLibre z warstwą GPS, linią trasy nawigacji oraz pinezkami ze zdjęciem.
  */
 @Composable
 fun MapLibreMapView(
@@ -56,6 +72,8 @@ fun MapLibreMapView(
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     machines: List<Machine> = emptyList(),
     selectedMachineId: Long? = null,
+    routePoints: List<RoutePoint> = emptyList(),
+    routeFocusTrigger: Int = 0,
     onMachineSelected: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -71,6 +89,8 @@ fun MapLibreMapView(
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
+    val photoBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
+    var photoRevision by remember { mutableIntStateOf(0) }
     val styleUrl = MapLibreStyle.styleUrl(isDarkTheme)
 
     LaunchedEffect(mapView) {
@@ -108,7 +128,34 @@ fun MapLibreMapView(
         }
     }
 
-    LaunchedEffect(loadedStyle, machines, selectedMachineId) {
+    LaunchedEffect(machines) {
+        val urlsToLoad = machines.mapNotNull { it.photoUrl?.takeIf { url -> url.isNotBlank() } }
+            .distinct()
+            .filterNot { photoBitmaps.containsKey(it) }
+        if (urlsToLoad.isEmpty()) return@LaunchedEffect
+
+        val imageLoader = ImageLoader(context)
+        urlsToLoad.forEach { url ->
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = ImageRequest.Builder(context)
+                        .data(url)
+                        .allowHardware(false)
+                        .size(120, 120)
+                        .build()
+                    val result = imageLoader.execute(request)
+                    val drawable = (result as? SuccessResult)?.drawable
+                    (drawable as? BitmapDrawable)?.bitmap ?: drawable?.toBitmap(120, 120)
+                }.getOrNull()
+            }
+            if (loaded != null) {
+                photoBitmaps[url] = loaded
+                photoRevision++
+            }
+        }
+    }
+
+    LaunchedEffect(loadedStyle, machines, selectedMachineId, photoRevision) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         renderMachinePins(
@@ -116,7 +163,26 @@ fun MapLibreMapView(
             style = style,
             machines = machines,
             selectedMachineId = selectedMachineId,
+            photoBitmaps = photoBitmaps,
         )
+    }
+
+    LaunchedEffect(loadedStyle, routePoints) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        renderRouteLine(style = style, routePoints = routePoints)
+    }
+
+    LaunchedEffect(mapLibreMap, routeFocusTrigger, routePoints) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (routeFocusTrigger > 0 && routePoints.size >= 2) {
+            val boundsBuilder = LatLngBounds.Builder()
+            routePoints.forEach { pt -> boundsBuilder.include(LatLng(pt.latitude, pt.longitude)) }
+            val paddingPx = (64f * context.resources.displayMetrics.density).toInt()
+            runCatching {
+                map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), paddingPx), 700)
+            }
+        }
     }
 
     LaunchedEffect(mapLibreMap, recenterTrigger) {
@@ -158,10 +224,12 @@ private fun renderMachinePins(
     style: Style,
     machines: List<Machine>,
     selectedMachineId: Long?,
+    photoBitmaps: Map<String, Bitmap>,
 ) {
     val features = machines.map { machine ->
         val isSelected = machine.id == selectedMachineId
-        val imageId = MachinePinRenderer.pinImageId(machine, isSelected)
+        val photo = machine.photoUrl?.let { photoBitmaps[it] }
+        val imageId = MachinePinRenderer.pinImageId(machine, isSelected, photo != null)
         if (style.getImage(imageId) == null) {
             style.addImage(
                 imageId,
@@ -169,6 +237,7 @@ private fun renderMachinePins(
                     context = context,
                     machine = machine,
                     isSelected = isSelected,
+                    photoBitmap = photo,
                 ),
             )
         }
@@ -194,6 +263,40 @@ private fun renderMachinePins(
             PropertyFactory.iconIgnorePlacement(true),
         )
         style.addLayer(symbolLayer)
+    }
+}
+
+private fun renderRouteLine(
+    style: Style,
+    routePoints: List<RoutePoint>,
+) {
+    val collection = if (routePoints.size >= 2) {
+        val linePoints = routePoints.map { Point.fromLngLat(it.longitude, it.latitude) }
+        FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(linePoints)))
+    } else {
+        FeatureCollection.fromFeatures(emptyList())
+    }
+
+    val existingSource = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)
+    if (existingSource != null) {
+        existingSource.setGeoJson(collection)
+    } else {
+        style.addSource(GeoJsonSource(ROUTE_SOURCE_ID, collection))
+    }
+
+    if (style.getLayer(ROUTE_LAYER_ID) == null) {
+        val lineLayer = LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+            PropertyFactory.lineColor("#1B6D3D"),
+            PropertyFactory.lineWidth(5.5f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineOpacity(0.9f),
+        )
+        if (style.getLayer(MACHINES_LAYER_ID) != null) {
+            style.addLayerBelow(lineLayer, MACHINES_LAYER_ID)
+        } else {
+            style.addLayer(lineLayer)
+        }
     }
 }
 

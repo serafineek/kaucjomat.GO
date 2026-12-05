@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Recycling
 import androidx.compose.material3.Button
@@ -336,32 +337,53 @@ fun MachineDetailsScreen(
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            onNavigateToMachine(machine)
-                            val opened = openExternalNavigation(context, machine)
-                            if (!opened) {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Brak aplikacji do obsługi map na urządzeniu")
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp),
-                        shape = RoundedCornerShape(999.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.NearMe,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Nawiguj do automatu",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Button(
+                            onClick = { onNavigateToMachine(machine) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NearMe,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Nawiguj w apce",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val opened = openExternalNavigation(context, machine)
+                                if (!opened) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Brak aplikacji do obsługi map na urządzeniu")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.height(42.dp),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Map,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Google Maps",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
 
                     FilledTonalButton(

@@ -211,6 +211,27 @@ object SampleMachines {
         return removed
     }
 
+    /**
+     * Resetuje zapełnienie kaucjomatu do 0% i status na sprawny po opróżnieniu przez sklep.
+     */
+    fun markMachineEmptied(machineId: Long): Machine? {
+        var updatedMachine: Machine? = null
+        state.update { list ->
+            list.map { machine ->
+                if (machine.id != machineId) {
+                    machine
+                } else {
+                    machine.copy(
+                        fillPct = 0,
+                        status = MachineStatus.WORKING,
+                        lastEstimatedLabel = "Opróżniony przez obsługę • przed chwilą",
+                    ).also { updatedMachine = it }
+                }
+            }
+        }
+        return updatedMachine
+    }
+
     private fun computeWithDistances(
         list: List<Machine>,
         userLocation: UserLocation?,

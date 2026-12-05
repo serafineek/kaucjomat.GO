@@ -13,9 +13,9 @@ import org.junit.Test
 class MachineProposalsTest {
 
     @Test
-    fun sampleMachinesCoversWholePodkarpacieAcrossTwentyThreeCities() {
+    fun sampleMachinesCoversWholePodkarpacieAcrossRegion() {
         val all = SampleMachines.withDistancesFrom(null)
-        assertTrue(all.size >= 50)
+        assertTrue(all.size >= 1000)
         assertTrue(all.any { it.address.contains("Tarnobrzeg", ignoreCase = true) })
         assertTrue(all.any { it.address.contains("Stalowa Wola", ignoreCase = true) })
         assertTrue(all.any { it.address.contains("Mielec", ignoreCase = true) })
@@ -23,6 +23,7 @@ class MachineProposalsTest {
         assertTrue(all.any { it.address.contains("Przemyśl", ignoreCase = true) })
         assertTrue(all.any { it.address.contains("Sanok", ignoreCase = true) })
         assertTrue(all.any { it.address.contains("Ustrzyki Dolne", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Dukla", ignoreCase = true) })
     }
 
     @Test

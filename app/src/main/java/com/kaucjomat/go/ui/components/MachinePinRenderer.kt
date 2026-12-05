@@ -27,6 +27,43 @@ object MachinePinRenderer {
     ): String =
         "pin_${machine.id}_${machine.status.dbValue}_${machine.fillPct}_${isSelected}_$hasPhotoBitmap"
 
+    fun compactPinImageId(
+        fallbackDrawableRes: Int,
+        status: MachineStatus,
+    ): String =
+        "pin_compact_${fallbackDrawableRes}_${status.dbValue}"
+
+    fun renderCompactPinBitmap(
+        context: Context,
+        status: MachineStatus,
+        iconBitmap: Bitmap? = null,
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val circleRadius = 15f * density
+        val size = (circleRadius * 2f + 6f * density).roundToInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val statusColor = pinColorInt(status)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = statusColor
+            style = Paint.Style.FILL
+        }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * density
+        }
+        val cx = size / 2f
+        val cy = size / 2f
+        canvas.drawCircle(cx, cy, circleRadius, fillPaint)
+        canvas.drawCircle(cx, cy, circleRadius, strokePaint)
+
+        val innerRadius = (circleRadius - 3f * density).coerceAtLeast(5f * density)
+        drawCircleIcon(canvas, cx, cy, innerRadius, density, iconBitmap, status)
+        return bitmap
+    }
+
     fun renderPinBitmap(
         context: Context,
         machine: Machine,
@@ -84,7 +121,20 @@ object MachinePinRenderer {
 
         val ringThickness = (if (isSelected) 4f else 3.5f) * density
         val innerRadius = (circleRadius - ringThickness).coerceAtLeast(6f * density)
+        drawCircleIcon(canvas, centerX, circleCenterY, innerRadius, density, photoBitmap, machine.status)
 
+        return bitmap
+    }
+
+    private fun drawCircleIcon(
+        canvas: Canvas,
+        centerX: Float,
+        circleCenterY: Float,
+        innerRadius: Float,
+        density: Float,
+        photoBitmap: Bitmap?,
+        status: MachineStatus,
+    ) {
         if (photoBitmap != null && !photoBitmap.isRecycled) {
             val innerWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -120,11 +170,11 @@ object MachinePinRenderer {
         } else {
             val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = 14f * density
+                textSize = (innerRadius * 0.9f).coerceAtLeast(10f * density)
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
             }
-            val glyph = when (machine.status) {
+            val glyph = when (status) {
                 MachineStatus.WORKING -> "♻"
                 MachineStatus.ALMOST_FULL -> "!"
                 MachineStatus.FULL, MachineStatus.FAULT -> "✕"
@@ -132,8 +182,6 @@ object MachinePinRenderer {
             val glyphY = circleCenterY - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
             canvas.drawText(glyph, centerX, glyphY, glyphPaint)
         }
-
-        return bitmap
     }
 
     private fun pinColorInt(status: MachineStatus): Int =

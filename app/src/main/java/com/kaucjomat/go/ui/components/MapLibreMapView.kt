@@ -95,6 +95,7 @@ fun MapLibreMapView(
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
     val machinePinPhotos = remember { mutableStateMapOf<Long, Bitmap>() }
+    val fallbackBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
     val loadedSourceKeys = remember { mutableStateMapOf<Long, String>() }
     var photoRevision by remember { mutableIntStateOf(0) }
     val styleUrl = MapLibreStyle.styleUrl(isDarkTheme)
@@ -155,23 +156,26 @@ fun MapLibreMapView(
         if (machines.isEmpty()) return@LaunchedEffect
         val imageLoader = ImageLoader(context)
 
-        // Najpierw podstawowe ikony zapasowe, żeby pinezki od razu były bogate wizualnie
-        machines.forEach { machine ->
-            if (!machinePinPhotos.containsKey(machine.id)) {
-                val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
-                val fallbackBitmap = runCatching {
+        // Wczytaj wyłącznie unikalne ikony zapasowe dla używanych sieci (kilka współdzielonych bitmap zamiast setek kopii)
+        val distinctFallbacks = machines.map { MachinePhotoFallback.drawableResFor(it) }.distinct()
+        var fallbackUpdated = false
+        distinctFallbacks.forEach { fallbackRes ->
+            if (!fallbackBitmaps.containsKey(fallbackRes)) {
+                val bmp = runCatching {
                     ContextCompat.getDrawable(context, fallbackRes)?.toBitmap(96, 96)
                 }.getOrNull()
-                if (fallbackBitmap != null) {
-                    machinePinPhotos[machine.id] = fallbackBitmap
-                    loadedSourceKeys[machine.id] = "fallback_$fallbackRes"
-                    photoRevision++
+                if (bmp != null) {
+                    fallbackBitmaps[fallbackRes] = bmp
+                    fallbackUpdated = true
                 }
             }
         }
+        if (fallbackUpdated) {
+            photoRevision++
+        }
 
         // Następnie własne zdjęcia lub zdjęcia lokalizacji z Google Places dla najbliższych punktów i wybranego
-        val priorityTargets = (machines.take(15) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
+        val priorityTargets = (machines.take(25) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
             .distinctBy { it.id }
 
         priorityTargets.forEach { machine ->
@@ -215,6 +219,7 @@ fun MapLibreMapView(
             machines = machines,
             selectedMachineId = selectedMachineId,
             machinePinPhotos = machinePinPhotos,
+            fallbackBitmaps = fallbackBitmaps,
         )
     }
 
@@ -259,32 +264,72 @@ fun MapLibreMapView(
     )
 }
 
-private fun renderMachinePins(
+private suspend fun renderMachinePins(
     context: Context,
     style: Style,
     machines: List<Machine>,
     selectedMachineId: Long?,
     machinePinPhotos: Map<Long, Bitmap>,
+    fallbackBitmaps: Map<Int, Bitmap>,
 ) {
-    val features = machines.map { machine ->
+    val detailedIds = (machines.take(80).map { it.id } + listOfNotNull(selectedMachineId)).toSet()
+    val pendingBitmaps = LinkedHashMap<String, Bitmap>()
+    val features = ArrayList<Feature>(machines.size)
+
+    val specs = machines.map { machine ->
         val isSelected = machine.id == selectedMachineId
-        val photo = machinePinPhotos[machine.id]
-        val imageId = "${MachinePinRenderer.pinImageId(machine, isSelected, photo != null)}_${photo?.generationId ?: 0}"
-        if (style.getImage(imageId) == null) {
-            style.addImage(
-                imageId,
-                MachinePinRenderer.renderPinBitmap(
-                    context = context,
-                    machine = machine,
-                    isSelected = isSelected,
-                    photoBitmap = photo,
-                ),
-            )
+        val resolvedPhoto = machinePinPhotos[machine.id]
+        val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
+        val fallbackPhoto = fallbackBitmaps[fallbackRes]
+        val useDetailed = isSelected || machine.id in detailedIds || resolvedPhoto != null
+        val imageId = if (useDetailed) {
+            "${MachinePinRenderer.pinImageId(machine, isSelected, resolvedPhoto != null)}_${resolvedPhoto?.generationId ?: 0}_fb$fallbackRes"
+        } else {
+            MachinePinRenderer.compactPinImageId(fallbackRes, machine.status)
         }
-        Feature.fromGeometry(Point.fromLngLat(machine.longitude, machine.latitude)).apply {
-            addNumberProperty(PROP_MACHINE_ID, machine.id)
-            addStringProperty(PROP_PIN_IMAGE_ID, imageId)
+        Triple(machine, imageId, Triple(useDetailed, isSelected, resolvedPhoto ?: fallbackPhoto))
+    }
+
+    val missingSpecs = specs.filter { (_, imageId, _) -> style.getImage(imageId) == null }
+        .distinctBy { (_, imageId, _) -> imageId }
+
+    if (missingSpecs.isNotEmpty()) {
+        val rendered = withContext(Dispatchers.Default) {
+            missingSpecs.map { (machine, imageId, meta) ->
+                val (useDetailed, isSelected, iconBmp) = meta
+                val bmp = if (useDetailed) {
+                    MachinePinRenderer.renderPinBitmap(
+                        context = context,
+                        machine = machine,
+                        isSelected = isSelected,
+                        photoBitmap = iconBmp,
+                    )
+                } else {
+                    MachinePinRenderer.renderCompactPinBitmap(
+                        context = context,
+                        status = machine.status,
+                        iconBitmap = iconBmp,
+                    )
+                }
+                imageId to bmp
+            }
         }
+        rendered.forEach { (id, bmp) -> pendingBitmaps[id] = bmp }
+    }
+
+    pendingBitmaps.forEach { (id, bmp) ->
+        if (style.getImage(id) == null) {
+            style.addImage(id, bmp)
+        }
+    }
+
+    specs.forEach { (machine, imageId, _) ->
+        features.add(
+            Feature.fromGeometry(Point.fromLngLat(machine.longitude, machine.latitude)).apply {
+                addNumberProperty(PROP_MACHINE_ID, machine.id)
+                addStringProperty(PROP_PIN_IMAGE_ID, imageId)
+            },
+        )
     }
 
     val collection = FeatureCollection.fromFeatures(features)

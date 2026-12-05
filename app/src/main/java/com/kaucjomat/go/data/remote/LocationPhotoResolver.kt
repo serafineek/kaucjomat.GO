@@ -3,8 +3,7 @@ package com.kaucjomat.go.data.remote
 /**
  * Wspólny resolver zdjęć kaucjomatu w kolejności:
  * 1) własne zdjęcie dodane przez użytkownika,
- * 2) Google Places API (jeśli skonfigurowano klucz),
- * 3) darmowe otwarte zdjęcia ulicy KartaView (bez klucza API).
+ * 2) zdjęcie lokalizacji z Google Places API (jeśli skonfigurowano `GOOGLE_PLACES_API_KEY`).
  */
 object LocationPhotoResolver {
 
@@ -17,14 +16,9 @@ object LocationPhotoResolver {
     ): String? {
         explicitPhotoUrl?.takeIf { it.isNotBlank() }?.let { return it }
 
-        GooglePlacePhotoResolver.resolvePhotoUrl(
+        return GooglePlacePhotoResolver.resolvePhotoUrl(
             storeName = storeName,
             address = address,
-            latitude = latitude,
-            longitude = longitude,
-        )?.let { return it }
-
-        return KartaViewPhotoResolver.resolvePhotoUrl(
             latitude = latitude,
             longitude = longitude,
         )

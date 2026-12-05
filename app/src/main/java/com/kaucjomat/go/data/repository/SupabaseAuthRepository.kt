@@ -115,6 +115,30 @@ class SupabaseAuthRepository : AuthRepository {
         }
     }
 
+    override fun switchDemoRole(role: UserRole) {
+        val current = _session.value
+        val fallbackName = when (role) {
+            UserRole.USER -> "Demo Użytkownik"
+            UserRole.STORE -> "Demo Sklep (Biedronka)"
+            UserRole.ADMIN -> "Demo Administrator"
+        }
+        val fallbackEmail = when (role) {
+            UserRole.USER -> "demo.user@kaucjomat.go"
+            UserRole.STORE -> "demo.sklep@kaucjomat.go"
+            UserRole.ADMIN -> "demo.admin@kaucjomat.go"
+        }
+        val preservedName = current.displayName.takeIf {
+            current.isAuthenticated && it.isNotBlank() && !it.startsWith("Demo ")
+        }
+        _session.value = UserSession(
+            userId = current.userId ?: "demo-${role.dbValue}",
+            email = current.email ?: fallbackEmail,
+            displayName = preservedName ?: fallbackName,
+            role = role,
+            isAuthenticated = true,
+        )
+    }
+
     private suspend fun fetchProfile(
         client: io.github.jan.supabase.SupabaseClient,
         userId: String,

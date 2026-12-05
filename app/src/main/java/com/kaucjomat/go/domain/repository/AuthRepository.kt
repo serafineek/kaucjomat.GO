@@ -1,5 +1,6 @@
 package com.kaucjomat.go.domain.repository
 
+import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,4 +19,6 @@ interface AuthRepository {
     ): Result<UserSession>
 
     suspend fun signOut(): Result<Unit>
+
+    fun switchDemoRole(role: UserRole)
 }

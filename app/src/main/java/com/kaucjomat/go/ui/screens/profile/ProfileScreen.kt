@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +34,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +56,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.BuildConfig
+import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
@@ -250,6 +256,18 @@ fun ProfileScreen(
                 }
             }
 
+            if (BuildConfig.DEBUG || !SupabaseClientProvider.isConfigured) {
+                DemoRoleSwitcherCard(
+                    currentRole = session.role,
+                    isAuthenticated = session.isAuthenticated,
+                    onSelectRole = { role ->
+                        if (!isPreview) {
+                            AppRepositories.authRepository.switchDemoRole(role)
+                        }
+                    },
+                )
+            }
+
             Card(
                 onClick = onOpenStoreApplication,
                 modifier = Modifier.fillMaxWidth(),
@@ -360,6 +378,76 @@ fun ProfileScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun DemoRoleSwitcherCard(
+    currentRole: UserRole,
+    isAuthenticated: Boolean,
+    onSelectRole: (UserRole) -> Unit,
+) {
+    val roleOptions = listOf(
+        UserRole.USER to "Użytkownik",
+        UserRole.STORE to "Sklep",
+        UserRole.ADMIN to "Admin",
+    )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Column {
+                    Text(
+                        text = "Tryb testowy — przełącznik ról",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = "Jednym kliknięciem testuj widoki użytkownika, sklepu i admina",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                roleOptions.forEachIndexed { index, (role, shortLabel) ->
+                    SegmentedButton(
+                        selected = isAuthenticated && currentRole == role,
+                        onClick = { onSelectRole(role) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = roleOptions.size,
+                        ),
+                    ) {
+                        Text(
+                            text = shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

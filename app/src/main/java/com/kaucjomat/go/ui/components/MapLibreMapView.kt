@@ -81,6 +81,8 @@ fun MapLibreMapView(
     selectedMachineId: Long? = null,
     routePoints: List<RoutePoint> = emptyList(),
     routeFocusTrigger: Int = 0,
+    searchFocusPoints: List<RoutePoint> = emptyList(),
+    searchFocusTrigger: Int = 0,
     onMachineSelected: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -244,6 +246,27 @@ fun MapLibreMapView(
             val paddingPx = (64f * context.resources.displayMetrics.density).toInt()
             runCatching {
                 map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), paddingPx), 700)
+            }
+        }
+    }
+
+    LaunchedEffect(mapLibreMap, searchFocusTrigger, searchFocusPoints) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (searchFocusTrigger <= 0 || searchFocusPoints.isEmpty()) return@LaunchedEffect
+        val distinctPts = searchFocusPoints.distinctBy { "${it.latitude}|${it.longitude}" }
+        runCatching {
+            if (distinctPts.size == 1) {
+                val target = distinctPts.first()
+                val position = CameraPosition.Builder()
+                    .target(LatLng(target.latitude, target.longitude))
+                    .zoom(14.8)
+                    .build()
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 650)
+            } else {
+                val boundsBuilder = LatLngBounds.Builder()
+                distinctPts.forEach { pt -> boundsBuilder.include(LatLng(pt.latitude, pt.longitude)) }
+                val paddingPx = (80f * context.resources.displayMetrics.density).toInt()
+                map.animateCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), paddingPx), 650)
             }
         }
     }

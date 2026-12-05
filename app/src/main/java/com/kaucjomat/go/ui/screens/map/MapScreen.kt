@@ -59,11 +59,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.data.remote.OsrmRouteRepository
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.ActiveNavigationRoute
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MapFilter
+import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.domain.model.TravelMode
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.usecase.filterMachines
@@ -79,6 +81,7 @@ import com.kaucjomat.go.ui.components.ProposeMachineDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.util.formatDistanceMeters
 import com.kaucjomat.go.ui.util.openExternalNavigation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -105,6 +108,9 @@ fun MapScreen(
     var hasGpsFix by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var routeFocusTrigger by remember { mutableIntStateOf(0) }
+    var searchFocusPoints by remember { mutableStateOf<List<RoutePoint>>(emptyList()) }
+    var searchFocusTrigger by remember { mutableIntStateOf(0) }
+    var hadSearchQuery by remember { mutableStateOf(false) }
     var machines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
@@ -200,6 +206,32 @@ fun MapScreen(
         }
     }
 
+    fun focusCameraOnSearchResults() {
+        val matches = filteredMachines
+        val first = matches.firstOrNull() ?: return
+        selectedMachineId = first.id
+        searchFocusPoints = matches
+            .filter { distanceMetersBetween(first.latitude, first.longitude, it.latitude, it.longitude) <= 12_000 }
+            .take(20)
+            .ifEmpty { listOf(first) }
+            .map { RoutePoint(it.latitude, it.longitude) }
+        searchFocusTrigger++
+    }
+
+    LaunchedEffect(searchQuery, selectedFilter, isPreview) {
+        if (isPreview) return@LaunchedEffect
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 2) {
+            hadSearchQuery = true
+            delay(420)
+            focusCameraOnSearchResults()
+        } else if (trimmed.isEmpty() && hadSearchQuery) {
+            hadSearchQuery = false
+            userSelectedManually = false
+            recenterTrigger++
+        }
+    }
+
     LaunchedEffect(userLocation, isPreview) {
         if (!isPreview) {
             AppRepositories.machineRepository
@@ -255,6 +287,8 @@ fun MapScreen(
                 selectedMachineId = selectedMachineId,
                 routePoints = activeRoute?.points.orEmpty(),
                 routeFocusTrigger = routeFocusTrigger,
+                searchFocusPoints = searchFocusPoints,
+                searchFocusTrigger = searchFocusTrigger,
                 onMachineSelected = { id ->
                     selectedMachineId = id
                     userSelectedManually = true
@@ -292,6 +326,12 @@ fun MapScreen(
                     selectedFilter = selectedFilter,
                     onFilterSelected = { selectedFilter = it },
                     avatarInitials = session.initials,
+                    onSearchSubmit = {
+                        if (searchQuery.trim().isNotEmpty()) {
+                            hadSearchQuery = true
+                            focusCameraOnSearchResults()
+                        }
+                    },
                 )
                 if (filteredMachines.isEmpty()) {
                     Surface(

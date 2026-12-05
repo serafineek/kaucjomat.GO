@@ -4,7 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -18,7 +22,7 @@ data class UserLocation(
 )
 
 /**
- * Domyślna lokalizacja startowa (centrum Rzeszowa, zgodnie z punktami w makiecie).
+ * Domyślna lokalizacja startowa (centrum Rzeszowa, przed pobraniem lokalizacji GPS).
  */
 val DEFAULT_USER_LOCATION = UserLocation(
     latitude = 50.0412,
@@ -39,7 +43,7 @@ fun hasLocationPermission(context: Context): Boolean =
     }
 
 /**
- * Pobiera bieżącą (lub ostatnią znaną) lokalizację GPS przez FusedLocationProviderClient.
+ * Pobiera bieżącą (lub najnowszą znaną) lokalizację GPS użytkownika przez FusedLocationProviderClient.
  */
 class LocationTracker(private val context: Context) {
     private val fusedClient by lazy {
@@ -57,21 +61,21 @@ class LocationTracker(private val context: Context) {
         }
 
         val tokenSource = CancellationTokenSource()
-        fusedClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, tokenSource.token)
+        fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, tokenSource.token)
             .addOnSuccessListener { location ->
                 if (location != null) {
                     onLocationResult(UserLocation(location.latitude, location.longitude))
                 } else {
-                    fetchLastKnownLocation(onLocationResult, onError)
+                    fetchLastKnownOrSingleUpdate(onLocationResult, onError)
                 }
             }
             .addOnFailureListener {
-                fetchLastKnownLocation(onLocationResult, onError)
+                fetchLastKnownOrSingleUpdate(onLocationResult, onError)
             }
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchLastKnownLocation(
+    private fun fetchLastKnownOrSingleUpdate(
         onLocationResult: (UserLocation) -> Unit,
         onError: () -> Unit,
     ) {
@@ -85,9 +89,40 @@ class LocationTracker(private val context: Context) {
                 if (location != null) {
                     onLocationResult(UserLocation(location.latitude, location.longitude))
                 } else {
+                    requestSingleLocationUpdate(onLocationResult, onError)
+                }
+            }
+            .addOnFailureListener {
+                requestSingleLocationUpdate(onLocationResult, onError)
+            }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestSingleLocationUpdate(
+        onLocationResult: (UserLocation) -> Unit,
+        onError: () -> Unit,
+    ) {
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
+            .setMaxUpdates(1)
+            .setDurationMillis(8_000L)
+            .build()
+
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                fusedClient.removeLocationUpdates(this)
+                val loc = result.lastLocation
+                if (loc != null) {
+                    onLocationResult(UserLocation(loc.latitude, loc.longitude))
+                } else {
                     onError()
                 }
             }
-            .addOnFailureListener { onError() }
+        }
+
+        runCatching {
+            fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+        }.onFailure {
+            onError()
+        }
     }
 }

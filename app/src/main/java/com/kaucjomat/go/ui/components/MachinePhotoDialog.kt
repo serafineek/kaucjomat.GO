@@ -46,6 +46,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
 
 /**
  * Pełnoekranowy podgląd zdjęcia kaucjomatu z gestem powiększania i opcją aktualizacji zdjęcia.
@@ -59,6 +60,7 @@ fun MachinePhotoDialog(
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(machine)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -112,9 +114,9 @@ fun MachinePhotoDialog(
                         .background(MaterialTheme.colorScheme.surfaceContainerLow),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!machine.photoUrl.isNullOrBlank()) {
+                    if (!resolvedPhotoUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = machine.photoUrl,
+                            model = resolvedPhotoUrl,
                             contentDescription = "Zdjęcie ${machine.name}",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier

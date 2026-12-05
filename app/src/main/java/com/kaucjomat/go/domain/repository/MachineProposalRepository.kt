@@ -16,6 +16,7 @@ interface MachineProposalRepository {
         longitude: Double,
         openingHours: String = "06:00-22:00",
         note: String? = null,
+        photoUrl: String? = null,
     ): Result<MachineProposal>
 
     suspend fun reviewProposal(

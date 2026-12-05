@@ -36,10 +36,12 @@ fun MachinePhotoThumbnail(
     photoUrl: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    fallbackDrawableRes: Int? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val modelToDisplay: Any? = photoUrl?.takeIf { it.isNotBlank() } ?: fallbackDrawableRes
 
     Box(
         modifier = modifier
@@ -49,9 +51,9 @@ fun MachinePhotoThumbnail(
             .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (!photoUrl.isNullOrBlank()) {
+        if (modelToDisplay != null) {
             AsyncImage(
-                model = photoUrl,
+                model = modelToDisplay,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

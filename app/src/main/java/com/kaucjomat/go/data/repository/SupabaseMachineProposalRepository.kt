@@ -56,6 +56,7 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
         longitude: Double,
         openingHours: String,
         note: String?,
+        photoUrl: String?,
     ): Result<MachineProposal> {
         val cleanStore = storeName.trim()
         val cleanAddress = address.trim()
@@ -80,7 +81,7 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
         val userId = client?.auth?.currentUserOrNull()?.id
         if (client == null || userId == null) {
             return Result.success(
-                SampleMachineProposals.add(cleanStore, cleanAddress, latitude, longitude, openingHours, note),
+                SampleMachineProposals.add(cleanStore, cleanAddress, latitude, longitude, openingHours, note, photoUrl),
             )
         }
 
@@ -95,6 +96,7 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
                         longitude = longitude,
                         openingHours = openingHours.trim().ifBlank { "06:00-22:00" },
                         note = note?.trim()?.takeIf { it.isNotBlank() },
+                        photoUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() },
                     ),
                 ) {
                     select()

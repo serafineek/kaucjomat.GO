@@ -85,7 +85,9 @@ import com.kaucjomat.go.ui.components.ReviewsSection
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.WarningAmber
 import com.kaucjomat.go.ui.theme.machineStatusStyle
+import com.kaucjomat.go.ui.util.MachinePhotoFallback
 import com.kaucjomat.go.ui.util.openExternalNavigation
+import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -271,12 +273,14 @@ fun MachineDetailsScreen(
                         }
                     }
 
+                    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
                     MachinePhotoThumbnail(
-                        photoUrl = displayedMachine.photoUrl,
+                        photoUrl = resolvedPhotoUrl,
                         contentDescription = "Zdjęcie ${displayedMachine.name}",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(148.dp),
+                        fallbackDrawableRes = MachinePhotoFallback.drawableResFor(displayedMachine),
                         onClick = { showPhotoDialog = true },
                     )
 
@@ -480,7 +484,17 @@ fun MachineDetailsScreen(
             ReviewsSection(
                 averageRating = averageRating,
                 reviews = reviews,
-                onAddReviewClick = { showAddReviewDialog = true },
+                onAddReviewClick = {
+                    if (!session.isAuthenticated) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Zaloguj się w zakładce Profil, aby dodać opinię o kaucjomacie.",
+                            )
+                        }
+                    } else {
+                        showAddReviewDialog = true
+                    }
+                },
             )
         }
     }
@@ -551,7 +565,7 @@ fun MachineDetailsScreen(
                 scope.launch {
                     val result = AppRepositories.reviewRepository.addReview(
                         machineId = machine.id,
-                        authorName = "Użytkownik",
+                        authorName = session.displayName.ifBlank { "Użytkownik" },
                         rating = rating,
                         comment = comment,
                     )

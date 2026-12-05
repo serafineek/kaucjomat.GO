@@ -35,6 +35,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${localConfigValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localConfigValue("SUPABASE_ANON_KEY")}\"")
+        buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"${localConfigValue("GOOGLE_PLACES_API_KEY")}\"")
     }
 
     signingConfigs {

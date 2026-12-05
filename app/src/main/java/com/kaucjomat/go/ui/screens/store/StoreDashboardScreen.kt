@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,9 +66,11 @@ import com.kaucjomat.go.data.local.SampleStoreStats
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.HourlyBucket
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.StoreMachineStats
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import kotlinx.coroutines.launch
 
 /**
  * Dashboard sklepu wyświetlający wskaźniki KPI oraz wykres obłożenia w godzinach szczytu.
@@ -77,12 +84,15 @@ fun StoreDashboardScreen(
 ) {
     val isPreview = LocalInspectionMode.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var selectedMachineId by remember(machines) {
         mutableStateOf(machines.firstOrNull()?.id)
     }
     var stats by remember { mutableStateOf<StoreMachineStats?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+    var isEmptying by remember { mutableStateOf(false) }
+    var showEmptyConfirm by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
@@ -109,14 +119,64 @@ fun StoreDashboardScreen(
         selectedMachine = selectedMachine,
         stats = stats,
         isLoading = isLoading,
+        isEmptying = isEmptying,
         errorMessage = errorMessage,
         snackbarHostState = snackbarHostState,
         onSelectMachine = { selectedMachineId = it.id },
         onRefresh = { refreshTick++ },
+        onEmptyMachineClick = { showEmptyConfirm = true },
         onNavigateBack = onNavigateBack,
         onOpenStoreApplication = onOpenStoreApplication,
         modifier = modifier,
     )
+
+    val confirmTarget = selectedMachine
+    if (showEmptyConfirm && confirmTarget != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isEmptying) showEmptyConfirm = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Oznaczyć jako opróżniony?") },
+            text = {
+                Text(
+                    "Operacja zresetuje zapełnienie automatu ${confirmTarget.name} do 0% " +
+                        "i przywróci status Sprawny dla wszystkich użytkowników na mapie.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isEmptying,
+                    onClick = {
+                        showEmptyConfirm = false
+                        isEmptying = true
+                        scope.launch {
+                            val result = AppRepositories.machineRepository.markMachineEmptied(confirmTarget.id)
+                            isEmptying = false
+                            result.onSuccess { updated ->
+                                refreshTick++
+                                snackbarHostState.showSnackbar(
+                                    "Oznaczono ${updated.name} jako opróżniony (0%).",
+                                )
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar(
+                                    err.message ?: "Nie udało się oznaczyć opróżnienia.",
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text("Opróżnij (0%)")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isEmptying,
+                    onClick = { showEmptyConfirm = false },
+                ) {
+                    Text("Anuluj")
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,10 +186,12 @@ private fun StoreDashboardContent(
     selectedMachine: Machine?,
     stats: StoreMachineStats?,
     isLoading: Boolean,
+    isEmptying: Boolean,
     errorMessage: String?,
     snackbarHostState: SnackbarHostState,
     onSelectMachine: (Machine) -> Unit,
     onRefresh: () -> Unit,
+    onEmptyMachineClick: () -> Unit,
     onNavigateBack: () -> Unit,
     onOpenStoreApplication: () -> Unit,
     modifier: Modifier = Modifier,
@@ -227,7 +289,11 @@ private fun StoreDashboardContent(
                 return@Column
             }
 
-            AssignedMachineSummaryCard(machine = selectedMachine)
+            AssignedMachineSummaryCard(
+                machine = selectedMachine,
+                isEmptying = isEmptying,
+                onEmptyMachineClick = onEmptyMachineClick,
+            )
 
             if (isLoading && stats == null) {
                 Box(
@@ -269,7 +335,12 @@ private fun StoreDashboardContent(
 }
 
 @Composable
-private fun AssignedMachineSummaryCard(machine: Machine) {
+private fun AssignedMachineSummaryCard(
+    machine: Machine,
+    isEmptying: Boolean,
+    onEmptyMachineClick: () -> Unit,
+) {
+    val alreadyEmptyAndWorking = machine.fillPct == 0 && machine.status == MachineStatus.WORKING
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -316,6 +387,35 @@ private fun AssignedMachineSummaryCard(machine: Machine) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onEmptyMachineClick,
+                enabled = !isEmptying && !alreadyEmptyAndWorking,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                if (isEmptying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        isEmptying -> "Oznaczanie opróżnienia..."
+                        alreadyEmptyAndWorking -> "Automat jest już pusty (0%)"
+                        else -> "Oznacz automat jako opróżniony (0%)"
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
@@ -564,10 +664,12 @@ private fun StoreDashboardScreenPreview() {
             selectedMachine = first,
             stats = SampleStoreStats.getForMachine(first.id),
             isLoading = false,
+            isEmptying = false,
             errorMessage = null,
             snackbarHostState = remember { SnackbarHostState() },
             onSelectMachine = {},
             onRefresh = {},
+            onEmptyMachineClick = {},
             onNavigateBack = {},
             onOpenStoreApplication = {},
         )

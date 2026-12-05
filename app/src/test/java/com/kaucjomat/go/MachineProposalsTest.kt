@@ -1,26 +1,32 @@
 package com.kaucjomat.go
 
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.data.repository.SupabaseMachineProposalRepository
 import com.kaucjomat.go.domain.model.ApplicationStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MachineProposalsTest {
 
     @Test
-    fun sampleMachinesIncludesRzeszowAndTarnobrzegPointsWithPhotos() {
+    fun sampleMachinesCoversWholePodkarpacieAcrossTwentyThreeCities() {
         val all = SampleMachines.withDistancesFrom(null)
-        assertTrue(all.size >= 17)
+        assertTrue(all.size >= 50)
         assertTrue(all.any { it.address.contains("Tarnobrzeg", ignoreCase = true) })
-        assertTrue(all.any { it.address.contains("Rzeszów", ignoreCase = true) })
-        assertTrue(all.all { !it.photoUrl.isNullOrBlank() })
+        assertTrue(all.any { it.address.contains("Stalowa Wola", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Mielec", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Krosno", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Przemyśl", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Sanok", ignoreCase = true) })
+        assertTrue(all.any { it.address.contains("Ustrzyki Dolne", ignoreCase = true) })
     }
 
     @Test
-    fun submitProposalRejectsNearbyDuplicateAndApproveAddsMachineToMap() = runBlocking {
+    fun submitProposalRejectsNearbyDuplicateAndApproveAddsMachineWithPhotoToMap() = runBlocking {
         val repository = SupabaseMachineProposalRepository()
 
         val duplicate = repository.submitProposal(
@@ -37,6 +43,7 @@ class MachineProposalsTest {
             latitude = 50.0378,
             longitude = 22.0012,
             note = "Automat przy wejściu głównym",
+            photoUrl = "https://example.com/spolem.jpg",
         )
         assertTrue(submitted.isSuccess)
         val createdId = submitted.getOrThrow().id
@@ -44,6 +51,31 @@ class MachineProposalsTest {
         val approved = repository.reviewProposal(createdId, approved = true)
         assertTrue(approved.isSuccess)
         assertEquals(ApplicationStatus.APPROVED, approved.getOrThrow().status)
-        assertTrue(SampleMachines.withDistancesFrom(null).any { it.address.contains("Grunwaldzka 20") })
+        val addedMachine = SampleMachines.withDistancesFrom(null).firstOrNull {
+            it.address.contains("Grunwaldzka 20")
+        }
+        assertEquals("https://example.com/spolem.jpg", addedMachine?.photoUrl)
+    }
+
+    @Test
+    fun googlePlacePhotoResolverExtractsMediaUrlCleanly() {
+        val sampleResponse = """
+            {
+              "places": [
+                {
+                  "photos": [
+                    { "name": "places/ChIJ123/photos/AUjq9j" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val url = GooglePlacePhotoResolver.extractPhotoMediaUrl(sampleResponse, "test-api-key")
+        assertEquals(
+            "https://places.googleapis.com/v1/places/ChIJ123/photos/AUjq9j/media?maxWidthPx=640&key=test-api-key",
+            url,
+        )
+        assertNull(GooglePlacePhotoResolver.extractPhotoMediaUrl("{}", "test-api-key"))
     }
 }

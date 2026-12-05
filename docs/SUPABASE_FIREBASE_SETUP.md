@@ -12,12 +12,15 @@ Wszystkiemu, czego nie da się wyklikać z poziomu kodu aplikacji, poświęcona 
    - `supabase/migrations/0006_empty_machine_rpc.sql`
    - `supabase/migrations/0007_push_notification_trigger.sql`
    - `supabase/migrations/0008_machine_proposals.sql`
-   - Opcjonalnie: `supabase/seed.sql` (startowe kaucjomaty w Rzeszowie i Tarnobrzegu).
+   - `supabase/migrations/0009_proposal_photo_url.sql`
+   - Opcjonalnie: `supabase/seed.sql` (startowe kaucjomaty w 23 miastach Podkarpacia).
 2. **Uzupełnij `local.properties`** w katalogu głównym repozytorium:
    ```properties
    SUPABASE_URL=https://twoj-projekt.supabase.co
    SUPABASE_ANON_KEY=twoj_klucz_anon
+   GOOGLE_PLACES_API_KEY=opcjonalny_klucz_google_places_api
    ```
+   *(Po dodaniu `GOOGLE_PLACES_API_KEY` aplikacja automatycznie pobiera prawdziwe zdjęcia lokalizacji z Google Maps zamiast zapasowych ikon sieci.)*
 3. **Wdróż Edge Function `notify-store-overflow`**:
    ```powershell
    supabase functions deploy notify-store-overflow

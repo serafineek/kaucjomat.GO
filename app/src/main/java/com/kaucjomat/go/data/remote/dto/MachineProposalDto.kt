@@ -14,6 +14,7 @@ data class MachineProposalDto(
     val longitude: Double,
     @SerialName("opening_hours") val openingHours: String = "06:00-22:00",
     val note: String? = null,
+    @SerialName("photo_url") val photoUrl: String? = null,
     val status: String = "pending",
     @SerialName("created_at") val createdAt: String = "",
 ) {
@@ -25,6 +26,7 @@ data class MachineProposalDto(
         longitude = longitude,
         openingHours = openingHours,
         note = note,
+        photoUrl = photoUrl,
         status = ApplicationStatus.fromDbValue(status),
         createdAtLabel = createdAt.take(10).ifBlank { "Przed chwilą" },
     )
@@ -39,4 +41,5 @@ data class NewMachineProposalRequest(
     val longitude: Double,
     @SerialName("opening_hours") val openingHours: String,
     val note: String? = null,
+    @SerialName("photo_url") val photoUrl: String? = null,
 )

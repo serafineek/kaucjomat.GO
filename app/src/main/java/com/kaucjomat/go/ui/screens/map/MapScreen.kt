@@ -102,12 +102,14 @@ fun MapScreen(
         mutableStateOf(if (isPreview) false else hasLocationPermission(context))
     }
     var userLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
+    var hasGpsFix by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var routeFocusTrigger by remember { mutableIntStateOf(0) }
     var machines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
     var selectedMachineId by remember { mutableStateOf<Long?>(machines.firstOrNull()?.id) }
+    var userSelectedManually by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MapFilter.ALL) }
     var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
@@ -145,6 +147,7 @@ fun MapScreen(
     fun startRouteGuidance(target: Machine, mode: TravelMode = travelMode) {
         travelMode = mode
         selectedMachineId = target.id
+        userSelectedManually = true
         scope.launch {
             val route = OsrmRouteRepository.fetchRoute(
                 origin = userLocation,
@@ -160,6 +163,7 @@ fun MapScreen(
         locationTracker?.fetchCurrentLocation(
             onLocationResult = { freshLocation ->
                 userLocation = freshLocation
+                hasGpsFix = true
                 recenterTrigger++
                 val currentRoute = activeRoute
                 if (currentRoute != null) {
@@ -202,7 +206,7 @@ fun MapScreen(
                 .observeMachines(userLocation)
                 .collect { loaded ->
                     machines = loaded
-                    if (selectedMachineId == null || loaded.none { it.id == selectedMachineId }) {
+                    if (!userSelectedManually || selectedMachineId == null || loaded.none { it.id == selectedMachineId }) {
                         selectedMachineId = loaded.firstOrNull()?.id
                     }
                 }
@@ -244,6 +248,7 @@ fun MapScreen(
             MapLibreMapView(
                 centerLocation = userLocation,
                 hasLocationPermission = hasPermission,
+                hasGpsFix = hasGpsFix,
                 recenterTrigger = recenterTrigger,
                 isDarkTheme = isDarkTheme,
                 machines = filteredMachines,
@@ -252,6 +257,7 @@ fun MapScreen(
                 routeFocusTrigger = routeFocusTrigger,
                 onMachineSelected = { id ->
                     selectedMachineId = id
+                    userSelectedManually = true
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -313,8 +319,16 @@ fun MapScreen(
         ) {
             SmallFloatingActionButton(
                 onClick = {
-                    proposalError = null
-                    showProposeDialog = true
+                    if (!session.isAuthenticated) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Zaloguj się w zakładce Profil, aby zgłosić nowy kaucjomat.",
+                            )
+                        }
+                    } else {
+                        proposalError = null
+                        showProposeDialog = true
+                    }
                 },
                 shape = RoundedCornerShape(14.dp),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -377,7 +391,7 @@ fun MapScreen(
                 isSubmitting = isSubmittingProposal,
                 errorMessage = proposalError,
                 onDismiss = { showProposeDialog = false },
-                onSubmit = { storeName, address, lat, lng, openingHours, note ->
+                onSubmit = { storeName, address, lat, lng, openingHours, note, photoUrl ->
                     scope.launch {
                         isSubmittingProposal = true
                         proposalError = null
@@ -388,6 +402,7 @@ fun MapScreen(
                             longitude = lng,
                             openingHours = openingHours,
                             note = note,
+                            photoUrl = photoUrl,
                         )
                         isSubmittingProposal = false
                         result.onSuccess {

@@ -11,6 +11,7 @@ data class MachineProposal(
     val longitude: Double,
     val openingHours: String,
     val note: String?,
+    val photoUrl: String? = null,
     val status: ApplicationStatus,
     val createdAtLabel: String,
 )

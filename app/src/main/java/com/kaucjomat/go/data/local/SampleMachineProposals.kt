@@ -43,6 +43,7 @@ object SampleMachineProposals {
         longitude: Double,
         openingHours: String,
         note: String?,
+        photoUrl: String? = null,
     ): MachineProposal {
         val created = MachineProposal(
             id = nextId.incrementAndGet(),
@@ -52,6 +53,7 @@ object SampleMachineProposals {
             longitude = longitude,
             openingHours = openingHours.trim().ifBlank { "06:00-22:00" },
             note = note?.trim()?.takeIf { it.isNotBlank() },
+            photoUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() },
             status = ApplicationStatus.PENDING,
             createdAtLabel = "Przed chwilą",
         )
@@ -73,7 +75,7 @@ object SampleMachineProposals {
         }
         val proposal = updatedItem
         if (approved && proposal != null) {
-            val nextNum = (SampleMachines.withDistancesFrom(null).maxOfOrNull { it.id } ?: 33L) + 1L
+            val nextNum = (SampleMachines.withDistancesFrom(null).maxOfOrNull { it.id } ?: 70L) + 1L
             val code = "#$nextNum"
             SampleMachines.upsertMachine(
                 MachineUpsertInput(
@@ -86,6 +88,7 @@ object SampleMachineProposals {
                     status = MachineStatus.WORKING,
                     fillPct = 0,
                     openingHours = proposal.openingHours,
+                    photoUrl = proposal.photoUrl,
                 ),
             )
         }

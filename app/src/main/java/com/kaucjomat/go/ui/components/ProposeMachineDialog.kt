@@ -1,37 +1,56 @@
 package com.kaucjomat.go.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.location.UserLocation
+import kotlinx.coroutines.delay
+import java.io.File
 import java.util.Locale
 
 /**
- * Dialog zgłaszania nowego (brakującego na mapie) kaucjomatu do weryfikacji administratora.
+ * Dialog zgłaszania nowego (brakującego na mapie) kaucjomatu przez zalogowanego użytkownika.
+ * Automatycznie sprawdza zdjęcie z Google Maps, a w razie jego braku pozwala zrobić zdjęcie aparatem lub wgrać z galerii.
  */
 @Composable
 fun ProposeMachineDialog(
@@ -46,8 +65,10 @@ fun ProposeMachineDialog(
         longitude: Double,
         openingHours: String,
         note: String?,
+        photoUrl: String?,
     ) -> Unit,
 ) {
+    val context = LocalContext.current
     var storeName by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var latText by remember(initialLocation) {
@@ -58,8 +79,44 @@ fun ProposeMachineDialog(
     }
     var openingHours by remember { mutableStateOf("06:00-22:00") }
     var note by remember { mutableStateOf("") }
+    var googlePhotoUrl by remember { mutableStateOf<String?>(null) }
+    var checkingGooglePhoto by remember { mutableStateOf(false) }
+    var userPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            userPhotoUri = uri
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        if (success && pendingCameraUri != null) {
+            userPhotoUri = pendingCameraUri
+        }
+    }
+
+    LaunchedEffect(storeName, address, latText, lngText) {
+        val cleanStore = storeName.trim()
+        val cleanAddress = address.trim()
+        val lat = latText.replace(',', '.').toDoubleOrNull()
+        val lng = lngText.replace(',', '.').toDoubleOrNull()
+        if (cleanStore.length < 3 || cleanAddress.length < 4 || lat == null || lng == null) {
+            googlePhotoUrl = null
+            return@LaunchedEffect
+        }
+        delay(450)
+        checkingGooglePhoto = true
+        googlePhotoUrl = GooglePlacePhotoResolver.resolvePhotoUrl(cleanStore, cleanAddress, lat, lng)
+        checkingGooglePhoto = false
+    }
+
+    val effectivePhotoUrl = userPhotoUri?.toString() ?: googlePhotoUrl
     val effectiveError = localError ?: errorMessage
 
     AlertDialog(
@@ -76,7 +133,7 @@ fun ProposeMachineDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -134,6 +191,90 @@ fun ProposeMachineDialog(
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                // Sekcja zdjęcia: Google Maps -> w przeciwnym razie aparat lub galeria
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MachinePhotoThumbnail(
+                            photoUrl = effectivePhotoUrl,
+                            contentDescription = "Podgląd zdjęcia zgłoszenia",
+                            modifier = Modifier.size(64.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            val photoStatusText = when {
+                                userPhotoUri != null -> "Dodano własne zdjęcie lokalizacji"
+                                checkingGooglePhoto -> "Sprawdzanie zdjęcia w Google Maps..."
+                                googlePhotoUrl != null -> "Pobrano zdjęcie lokalizacji z Google Maps"
+                                else -> "Brak zdjęcia z Google Maps — zrób zdjęcie lub wybierz z galerii:"
+                            }
+                            Text(
+                                text = photoStatusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (googlePhotoUrl != null || userPhotoUri != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+
+                    if (googlePhotoUrl == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cameraDir = File(context.cacheDir, "camera_photos").apply { mkdirs() }
+                                    val tempFile = File(cameraDir, "proposal_${System.currentTimeMillis()}.jpg")
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        tempFile,
+                                    )
+                                    pendingCameraUri = uri
+                                    cameraLauncher.launch(uri)
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AddAPhoto,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Aparat",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Galeria",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (!effectiveError.isNullOrBlank()) {
                     Text(
                         text = effectiveError,
@@ -161,6 +302,7 @@ fun ProposeMachineDialog(
                         parsedLng,
                         openingHours,
                         note.takeIf { it.isNotBlank() },
+                        effectivePhotoUrl,
                     )
                 },
             ) {

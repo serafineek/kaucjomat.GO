@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.kaucjomat.go.R
-import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.LocationPhotoResolver
 import com.kaucjomat.go.domain.model.Machine
 
 /**
@@ -43,16 +43,13 @@ fun rememberResolvedMachinePhotoUrl(machine: Machine): String? {
         machine.storeName,
         machine.address,
     ) {
-        value = if (!machine.photoUrl.isNullOrBlank()) {
-            machine.photoUrl
-        } else {
-            GooglePlacePhotoResolver.resolvePhotoUrl(
-                storeName = machine.storeName,
-                address = machine.address,
-                latitude = machine.latitude,
-                longitude = machine.longitude,
-            )
-        }
+        value = LocationPhotoResolver.resolvePhotoUrl(
+            explicitPhotoUrl = machine.photoUrl,
+            storeName = machine.storeName,
+            address = machine.address,
+            latitude = machine.latitude,
+            longitude = machine.longitude,
+        )
     }
     return resolved
 }

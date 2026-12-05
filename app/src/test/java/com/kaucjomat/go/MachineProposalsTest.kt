@@ -2,6 +2,7 @@ package com.kaucjomat.go
 
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.KartaViewPhotoResolver
 import com.kaucjomat.go.data.repository.SupabaseMachineProposalRepository
 import com.kaucjomat.go.domain.model.ApplicationStatus
 import kotlinx.coroutines.runBlocking
@@ -78,5 +79,26 @@ class MachineProposalsTest {
             url,
         )
         assertNull(GooglePlacePhotoResolver.extractPhotoMediaUrl("{}", "test-api-key"))
+    }
+
+    @Test
+    fun kartaViewPhotoResolverExtractsHttpsUrlCleanly() {
+        val sampleResponse = """
+            {
+              "result": {
+                "data": [
+                  {
+                    "fileurlLTh": "http://storage13.openstreetcam.org/files/photo/2020/7/26/lth/sample.jpg"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        assertEquals(
+            "https://storage13.openstreetcam.org/files/photo/2020/7/26/lth/sample.jpg",
+            KartaViewPhotoResolver.extractPhotoUrl(sampleResponse),
+        )
+        assertNull(KartaViewPhotoResolver.extractPhotoUrl("""{"result":{"data":[]}}"""))
     }
 }

@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.LocationPhotoResolver
 import com.kaucjomat.go.location.UserLocation
 import kotlinx.coroutines.delay
 import java.io.File
@@ -112,7 +112,12 @@ fun ProposeMachineDialog(
         }
         delay(450)
         checkingGooglePhoto = true
-        googlePhotoUrl = GooglePlacePhotoResolver.resolvePhotoUrl(cleanStore, cleanAddress, lat, lng)
+        googlePhotoUrl = LocationPhotoResolver.resolvePhotoUrl(
+            storeName = cleanStore,
+            address = cleanAddress,
+            latitude = lat,
+            longitude = lng,
+        )
         checkingGooglePhoto = false
     }
 
@@ -206,9 +211,9 @@ fun ProposeMachineDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             val photoStatusText = when {
                                 userPhotoUri != null -> "Dodano własne zdjęcie lokalizacji"
-                                checkingGooglePhoto -> "Sprawdzanie zdjęcia w Google Maps..."
-                                googlePhotoUrl != null -> "Pobrano zdjęcie lokalizacji z Google Maps"
-                                else -> "Brak zdjęcia z Google Maps — zrób zdjęcie lub wybierz z galerii:"
+                                checkingGooglePhoto -> "Szukanie zdjęcia okolicy..."
+                                googlePhotoUrl != null -> "Znaleziono zdjęcie lokalizacji (możesz też dodać własne)"
+                                else -> "Brak zdjęcia okolicy — zrób zdjęcie lub wybierz z galerii:"
                             }
                             Text(
                                 text = photoStatusText,
@@ -222,11 +227,10 @@ fun ProposeMachineDialog(
                         }
                     }
 
-                    if (googlePhotoUrl == null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                             OutlinedButton(
                                 onClick = {
                                     val cameraDir = File(context.cacheDir, "camera_photos").apply { mkdirs() }
@@ -266,11 +270,10 @@ fun ProposeMachineDialog(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Galeria",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
+                            Text(
+                                text = "Galeria",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
                 }

@@ -26,12 +26,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
-import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.LocationPhotoResolver
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.location.UserLocation
 import com.kaucjomat.go.ui.util.MachinePhotoFallback
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -174,39 +177,43 @@ fun MapLibreMapView(
             photoRevision++
         }
 
-        // Następnie własne zdjęcia lub zdjęcia lokalizacji z Google Places dla najbliższych punktów i wybranego
+        // Następnie własne zdjęcia lub zdjęcia lokalizacji (Google Places -> KartaView) dla najbliższych punktów i wybranego
         val priorityTargets = (machines.take(25) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
             .distinctBy { it.id }
 
-        priorityTargets.forEach { machine ->
-            val explicitUrl = machine.photoUrl?.takeIf { it.isNotBlank() }
-            val resolvedUrl = explicitUrl ?: GooglePlacePhotoResolver.resolvePhotoUrl(
-                storeName = machine.storeName,
-                address = machine.address,
-                latitude = machine.latitude,
-                longitude = machine.longitude,
-            ) ?: return@forEach
+        coroutineScope {
+            priorityTargets.map { machine ->
+                async(Dispatchers.IO) {
+                    val resolvedUrl = LocationPhotoResolver.resolvePhotoUrl(
+                        explicitPhotoUrl = machine.photoUrl,
+                        storeName = machine.storeName,
+                        address = machine.address,
+                        latitude = machine.latitude,
+                        longitude = machine.longitude,
+                    ) ?: return@async null
 
-            if (loadedSourceKeys[machine.id] == resolvedUrl) return@forEach
+                    if (loadedSourceKeys[machine.id] == resolvedUrl) return@async null
 
-            val loadedBitmap = withContext(Dispatchers.IO) {
-                runCatching {
-                    val request = ImageRequest.Builder(context)
-                        .data(resolvedUrl)
-                        .allowHardware(false)
-                        .size(120, 120)
-                        .build()
-                    val result = imageLoader.execute(request)
-                    val drawable = (result as? SuccessResult)?.drawable
-                    (drawable as? BitmapDrawable)?.bitmap ?: drawable?.toBitmap(120, 120)
-                }.getOrNull()
-            }
+                    val loadedBitmap = runCatching {
+                        val request = ImageRequest.Builder(context)
+                            .data(resolvedUrl)
+                            .allowHardware(false)
+                            .size(120, 120)
+                            .build()
+                        val result = imageLoader.execute(request)
+                        val drawable = (result as? SuccessResult)?.drawable
+                        (drawable as? BitmapDrawable)?.bitmap ?: drawable?.toBitmap(120, 120)
+                    }.getOrNull() ?: return@async null
 
-            if (loadedBitmap != null) {
-                machinePinPhotos[machine.id] = loadedBitmap
-                loadedSourceKeys[machine.id] = resolvedUrl
-                photoRevision++
-            }
+                    Triple(machine.id, resolvedUrl, loadedBitmap)
+                }
+            }.awaitAll()
+                .filterNotNull()
+                .forEach { (machineId, resolvedUrl, loadedBitmap) ->
+                    machinePinPhotos[machineId] = loadedBitmap
+                    loadedSourceKeys[machineId] = resolvedUrl
+                    photoRevision++
+                }
         }
     }
 

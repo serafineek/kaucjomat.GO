@@ -2,6 +2,7 @@ package com.kaucjomat.go
 
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.LocationPhotoResolver
 import com.kaucjomat.go.data.repository.SupabaseMachineProposalRepository
 import com.kaucjomat.go.domain.model.ApplicationStatus
 import kotlinx.coroutines.runBlocking
@@ -78,5 +79,14 @@ class MachineProposalsTest {
             url,
         )
         assertNull(GooglePlacePhotoResolver.extractPhotoMediaUrl("{}", "test-api-key"))
+    }
+
+    @Test
+    fun locationPhotoResolverReturnsExistingMachinePhotoWithoutRemoteLookup() = runBlocking {
+        val machineWithPhoto = SampleMachines.withDistancesFrom(null).first()
+            .copy(photoUrl = "https://cdn.example.com/learned/machine.jpg")
+
+        val resolved = LocationPhotoResolver.resolveForMachine(machineWithPhoto)
+        assertEquals("https://cdn.example.com/learned/machine.jpg", resolved)
     }
 }

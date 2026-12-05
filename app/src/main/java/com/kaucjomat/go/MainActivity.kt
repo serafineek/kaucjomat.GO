@@ -28,6 +28,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        LearnedPhotoCache.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             val systemDark = isSystemInDarkTheme()

@@ -43,13 +43,7 @@ fun rememberResolvedMachinePhotoUrl(machine: Machine): String? {
         machine.storeName,
         machine.address,
     ) {
-        value = LocationPhotoResolver.resolvePhotoUrl(
-            explicitPhotoUrl = machine.photoUrl,
-            storeName = machine.storeName,
-            address = machine.address,
-            latitude = machine.latitude,
-            longitude = machine.longitude,
-        )
+        value = LocationPhotoResolver.resolveForMachine(machine)
     }
     return resolved
 }

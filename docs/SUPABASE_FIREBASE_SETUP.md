@@ -13,7 +13,8 @@ Wszystkiemu, czego nie da się wyklikać z poziomu kodu aplikacji, poświęcona 
    - `supabase/migrations/0007_push_notification_trigger.sql`
    - `supabase/migrations/0008_machine_proposals.sql`
    - `supabase/migrations/0009_proposal_photo_url.sql`
-   - Opcjonalnie: `supabase/seed.sql` (startowe kaucjomaty w 23 miastach Podkarpacia).
+   - `supabase/migrations/0010_machine_photo_learning_rpc.sql`
+   - Opcjonalnie: `supabase/seed.sql` (startowe kaucjomaty na terenie całego Podkarpacia).
 2. **Uzupełnij `local.properties`** w katalogu głównym repozytorium:
    ```properties
    SUPABASE_URL=https://twoj-projekt.supabase.co

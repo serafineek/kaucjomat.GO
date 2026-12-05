@@ -94,6 +94,26 @@ object GooglePlacePhotoResolver {
         return resolved
     }
 
+    suspend fun downloadPhotoBytes(mediaUrl: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (URL(mediaUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                instanceFollowRedirects = true
+            }
+            try {
+                if (connection.responseCode !in 200..299) {
+                    null
+                } else {
+                    connection.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+
     internal fun extractPhotoMediaUrl(rawJson: String, apiKey: String): String? = runCatching {
         val root = Json.parseToJsonElement(rawJson).jsonObject
         val firstPlace = root["places"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null

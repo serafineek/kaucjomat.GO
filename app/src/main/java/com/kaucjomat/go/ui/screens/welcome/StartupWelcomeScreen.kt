@@ -6,7 +6,6 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -149,10 +148,10 @@ fun StartupWelcomeScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    val mascotAlpha = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0f) }
-    val mascotOffsetYDp = remember { Animatable(if (skipIntroDelay || isPreview) 0f else -12f) }
-    val mascotScaleX = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0.88f) }
-    val mascotScaleY = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0.88f) }
+    val mascotAlpha = remember { Animatable(1f) }
+    val mascotOffsetYDp = remember { Animatable(if (skipIntroDelay || isPreview) 0f else -8f) }
+    val mascotScaleX = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0.94f) }
+    val mascotScaleY = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0.94f) }
     val mascotTiltDeg = remember { Animatable(0f) }
 
     val armAngleDeg = remember { Animatable(0f) }
@@ -160,8 +159,8 @@ fun StartupWelcomeScreen(
     val bottleFlightProgress = remember { Animatable(0f) }
     val bottleVisible = remember { mutableStateOf(!(skipIntroDelay || isPreview)) }
 
-    val arrowsAlpha = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 0f) }
-    val arrowsScale = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 1.08f) }
+    val arrowsAlpha = remember { Animatable(1f) }
+    val arrowsScale = remember { Animatable(if (skipIntroDelay || isPreview) 1f else 1.06f) }
     var arrowsAngle by remember { mutableFloatStateOf(0f) }
     var arrowsSpinning by remember { mutableStateOf(skipIntroDelay || isPreview) }
 
@@ -176,63 +175,60 @@ fun StartupWelcomeScreen(
     LaunchedEffect(Unit) {
         if (skipIntroDelay || isPreview) return@LaunchedEffect
 
-        // 1. Płynne wejście maskotki (z butelką w ręku) oraz statycznych strzałek
-        launch {
-            mascotAlpha.animateTo(1f, animationSpec = tween(durationMillis = 420, easing = SmoothOutEasing))
-        }
+        // 1. Płynne osadzenie maskotki (z butelką w ręku) i strzałek bez migotania po splash screenie
         launch {
             mascotOffsetYDp.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessLow),
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow),
             )
         }
         launch {
             mascotScaleX.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessLow),
             )
         }
         launch {
             mascotScaleY.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow),
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessLow),
             )
         }
         launch {
-            arrowsAlpha.animateTo(1f, animationSpec = tween(durationMillis = 460, easing = SmoothOutEasing))
-        }
-        launch {
-            arrowsScale.animateTo(1f, animationSpec = tween(durationMillis = 560, easing = SmoothOutEasing))
+            arrowsScale.animateTo(1f, animationSpec = tween(durationMillis = 480, easing = SmoothOutEasing))
         }
 
         // 2. Wysunięcie napisu "Kaucjomat.GO" spod logo
-        delay(240)
+        delay(200)
         currentStage = WelcomeStage.WORDMARK
 
         // 3. Zamach maskotki i wyrzut własnej butelki z prawej ręki
-        delay(420)
+        delay(380)
         launch {
-            mascotTiltDeg.animateTo(3.5f, animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
-            mascotTiltDeg.animateTo(-4.0f, animationSpec = tween(durationMillis = 160, easing = SmoothOutEasing))
-            mascotTiltDeg.animateTo(0f, animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow))
+            mascotTiltDeg.animateTo(3.2f, animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing))
+            mascotTiltDeg.animateTo(-3.8f, animationSpec = tween(durationMillis = 150, easing = SmoothOutEasing))
+            mascotTiltDeg.animateTo(0f, animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessLow))
         }
-        armAngleDeg.animateTo(18f, animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
-        armAngleDeg.animateTo(-28f, animationSpec = tween(durationMillis = 150, easing = LinearEasing))
+        armAngleDeg.animateTo(18f, animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing))
+        armAngleDeg.animateTo(
+            targetValue = -26f,
+            animationSpec = tween(durationMillis = 140, easing = CubicBezierEasing(0.35f, 0.0f, 0.25f, 1.0f)),
+        )
 
-        // Wypuszczenie butelki dokładnie w punkcie najwyższego wymachu (-28°)
+        // Wypuszczenie butelki dokładnie w punkcie najwyższego wymachu (-26°)
         bottleInHand.value = false
         launch {
-            armAngleDeg.animateTo(-34f, animationSpec = tween(durationMillis = 90, easing = SmoothOutEasing))
+            armAngleDeg.animateTo(-33f, animationSpec = tween(durationMillis = 85, easing = SmoothOutEasing))
             armAngleDeg.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessLow),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow),
             )
         }
 
         bottleFlightProgress.snapTo(0f)
         bottleFlightProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 660, easing = CubicBezierEasing(0.28f, 0.05f, 0.35f, 1f)),
+            animationSpec = tween(durationMillis = 620, easing = CubicBezierEasing(0.14f, 0.68f, 0.26f, 1.0f)),
         )
         bottleVisible.value = false
 
@@ -242,25 +238,29 @@ fun StartupWelcomeScreen(
             slotPulseProgress.snapTo(0f)
             slotPulseProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 500, easing = SmoothOutEasing),
+                animationSpec = tween(durationMillis = 480, easing = SmoothOutEasing),
             )
             slotPulseActive.value = false
         }
         launch {
-            mascotScaleX.animateTo(1.035f, animationSpec = tween(durationMillis = 110))
-            mascotScaleX.animateTo(1f, animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+            mascotScaleX.animateTo(1.032f, animationSpec = tween(durationMillis = 105))
+            mascotScaleX.animateTo(1f, animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium))
         }
         launch {
-            mascotScaleY.animateTo(0.965f, animationSpec = tween(durationMillis = 110))
-            mascotScaleY.animateTo(1f, animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+            mascotScaleY.animateTo(0.968f, animationSpec = tween(durationMillis = 105))
+            mascotScaleY.animateTo(1f, animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium))
         }
 
-        // 5. Rozruch obrotu strzałek ekologii po wrzuceniu butelki
-        delay(120)
+        // 5. Rozruch obrotu strzałek ekologii z subtelnym pulsem po wrzuceniu butelki
+        delay(100)
         arrowsSpinning = true
+        launch {
+            arrowsScale.animateTo(1.045f, animationSpec = tween(durationMillis = 180, easing = SmoothOutEasing))
+            arrowsScale.animateTo(1f, animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessLow))
+        }
 
         // 6. Chwila na kręcące się strzałki, potem znika napis i wchodzą opcje logowania
-        delay(560)
+        delay(540)
         if (isAlreadyAuthenticated) {
             currentStage = WelcomeStage.LOGO_ONLY
             delay(420)
@@ -676,7 +676,7 @@ private fun AnimatedEcoMascotLogo(
                 val shoulderOffsetX = BOTTLE_REST_X - SHOULDER_X
                 val shoulderOffsetY = BOTTLE_REST_Y - SHOULDER_Y
 
-                val armRadAtRelease = Math.toRadians(-28.0)
+                val armRadAtRelease = Math.toRadians(-26.0)
                 val releaseX = (shoulderOffsetX * cos(armRadAtRelease) - shoulderOffsetY * sin(armRadAtRelease)).toFloat() - shoulderOffsetX
                 val releaseY = (shoulderOffsetX * sin(armRadAtRelease) + shoulderOffsetY * cos(armRadAtRelease)).toFloat() - shoulderOffsetY
 
@@ -710,13 +710,13 @@ private fun AnimatedEcoMascotLogo(
 
                     bottleTxPx = normX * layerPx
                     bottleTyPx = normY * layerPx
-                    bottleRotDeg = -28f - 178f * t
+                    bottleRotDeg = -26f - 132f * t
                     bottleScaleVal = when {
-                        t < 0.35f -> 1f + 0.14f * (t / 0.35f)
-                        t < 0.68f -> 1.14f - 0.16f * ((t - 0.35f) / 0.33f)
-                        else -> 0.98f * (1f - 0.72f * ((t - 0.68f) / 0.32f))
+                        t < 0.35f -> 1f + 0.12f * (t / 0.35f)
+                        t < 0.68f -> 1.12f - 0.14f * ((t - 0.35f) / 0.33f)
+                        else -> 0.98f * (1f - 0.78f * ((t - 0.68f) / 0.32f))
                     }
-                    bottleAlphaVal = if (t < 0.72f) 1f else (1f - (t - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    bottleAlphaVal = if (t < 0.78f) 1f else (1f - (t - 0.78f) / 0.22f).coerceIn(0f, 1f)
                 }
 
                 Image(

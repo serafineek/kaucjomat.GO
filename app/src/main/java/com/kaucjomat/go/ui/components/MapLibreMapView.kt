@@ -338,22 +338,23 @@ private suspend fun renderMachinePins(
     machinePinPhotos: Map<Long, Bitmap>,
     fallbackBitmaps: Map<Int, Bitmap>,
 ) {
-    val detailedIds = (machines.take(80).map { it.id } + listOfNotNull(selectedMachineId)).toSet()
     val pendingBitmaps = LinkedHashMap<String, Bitmap>()
-    val features = ArrayList<Feature>(machines.size)
 
-    val specs = machines.map { machine ->
-        val isSelected = machine.id == selectedMachineId
-        val resolvedPhoto = machinePinPhotos[machine.id]
-        val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
-        val fallbackPhoto = fallbackBitmaps[fallbackRes]
-        val useDetailed = isSelected || machine.id in detailedIds || resolvedPhoto != null
-        val imageId = if (useDetailed) {
-            "${MachinePinRenderer.pinImageId(machine, isSelected, resolvedPhoto != null)}_${resolvedPhoto?.generationId ?: 0}_fb$fallbackRes"
-        } else {
-            MachinePinRenderer.compactPinImageId(fallbackRes, machine.status)
+    val specs = withContext(Dispatchers.Default) {
+        val detailedIds = (machines.take(80).map { it.id } + listOfNotNull(selectedMachineId)).toSet()
+        machines.map { machine ->
+            val isSelected = machine.id == selectedMachineId
+            val resolvedPhoto = machinePinPhotos[machine.id]
+            val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
+            val fallbackPhoto = fallbackBitmaps[fallbackRes]
+            val useDetailed = isSelected || machine.id in detailedIds || resolvedPhoto != null
+            val imageId = if (useDetailed) {
+                "${MachinePinRenderer.pinImageId(machine, isSelected, resolvedPhoto != null)}_${resolvedPhoto?.generationId ?: 0}_fb$fallbackRes"
+            } else {
+                MachinePinRenderer.compactPinImageId(fallbackRes, machine.status)
+            }
+            Triple(machine, imageId, Triple(useDetailed, isSelected, resolvedPhoto ?: fallbackPhoto))
         }
-        Triple(machine, imageId, Triple(useDetailed, isSelected, resolvedPhoto ?: fallbackPhoto))
     }
 
     val missingSpecs = specs.filter { (_, imageId, _) -> style.getImage(imageId) == null }
@@ -389,16 +390,18 @@ private suspend fun renderMachinePins(
         }
     }
 
-    specs.forEach { (machine, imageId, _) ->
-        features.add(
-            Feature.fromGeometry(Point.fromLngLat(machine.longitude, machine.latitude)).apply {
-                addNumberProperty(PROP_MACHINE_ID, machine.id)
-                addStringProperty(PROP_PIN_IMAGE_ID, imageId)
-            },
-        )
+    val collection = withContext(Dispatchers.Default) {
+        val features = ArrayList<Feature>(specs.size)
+        specs.forEach { (machine, imageId, _) ->
+            features.add(
+                Feature.fromGeometry(Point.fromLngLat(machine.longitude, machine.latitude)).apply {
+                    addNumberProperty(PROP_MACHINE_ID, machine.id)
+                    addStringProperty(PROP_PIN_IMAGE_ID, imageId)
+                },
+            )
+        }
+        FeatureCollection.fromFeatures(features)
     }
-
-    val collection = FeatureCollection.fromFeatures(features)
     val existingSource = style.getSourceAs<GeoJsonSource>(MACHINES_SOURCE_ID)
     if (existingSource != null) {
         existingSource.setGeoJson(collection)

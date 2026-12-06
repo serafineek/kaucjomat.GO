@@ -70,6 +70,10 @@ fun KaucjomatNavHost(
         composable(TopLevelDestination.MAP.route) {
             MapScreen(
                 isDarkTheme = isDarkTheme,
+                favoriteIds = favoriteIds,
+                onToggleFavorite = { machineId ->
+                    favoritesStore?.toggleFavorite(machineId)
+                },
                 requestedNavigationMachineId = requestedNavMachineId,
                 onNavigationRequestConsumed = { requestedNavMachineId = null },
                 onOpenMachineDetails = { machineId ->

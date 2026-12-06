@@ -99,6 +99,8 @@ import kotlinx.coroutines.launch
 fun MapScreen(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
+    favoriteIds: Set<Long> = emptySet(),
+    onToggleFavorite: (Long) -> Unit = {},
     requestedNavigationMachineId: Long? = null,
     onNavigationRequestConsumed: () -> Unit = {},
     onOpenMachineDetails: (Long) -> Unit = {},
@@ -525,6 +527,8 @@ fun MapScreen(
             selectedMachine?.let { machine ->
                 MachinePreviewSheet(
                     machine = machine,
+                    isFavorite = favoriteIds.contains(machine.id),
+                    onToggleFavorite = { target -> onToggleFavorite(target.id) },
                     onOpenDetails = { onOpenMachineDetails(it.id) },
                     onPhotoClick = { photoPreviewMachine = it },
                     onNavigateClick = { target ->

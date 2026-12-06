@@ -36,6 +36,7 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${localConfigValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localConfigValue("SUPABASE_ANON_KEY")}\"")
         buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"${localConfigValue("GOOGLE_PLACES_API_KEY")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localConfigValue("GOOGLE_WEB_CLIENT_ID")}\"")
     }
 
     signingConfigs {
@@ -98,6 +99,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.maplibre.android.sdk)
     implementation(libs.play.services.location)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.google.id)
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.auth)

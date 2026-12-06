@@ -57,11 +57,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.BuildConfig
+import com.kaucjomat.go.data.remote.GoogleSignInHelper
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
@@ -85,6 +87,7 @@ fun ProfileScreen(
     onOpenAdminMachines: () -> Unit = {},
 ) {
     val isPreview = LocalInspectionMode.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by if (isPreview) {
         remember { mutableStateOf(UserSession()) }
@@ -402,6 +405,30 @@ fun ProfileScreen(
                         showAuthDialog = false
                     }.onFailure { err ->
                         authError = err.message ?: "Błąd rejestracji"
+                    }
+                }
+            },
+            onGoogleSignIn = {
+                isAuthSubmitting = true
+                authError = null
+                scope.launch {
+                    val tokenResult = GoogleSignInHelper.requestGoogleIdToken(context)
+                    val result = tokenResult.fold(
+                        onSuccess = { payload ->
+                            AppRepositories.authRepository.signInWithGoogle(
+                                idToken = payload.idToken,
+                                rawNonce = payload.rawNonce,
+                                emailHint = payload.email,
+                                displayNameHint = payload.displayName,
+                            )
+                        },
+                        onFailure = { err -> Result.failure(err) },
+                    )
+                    isAuthSubmitting = false
+                    result.onSuccess {
+                        showAuthDialog = false
+                    }.onFailure { err ->
+                        authError = err.message ?: "Błąd logowania przez Google"
                     }
                 }
             },

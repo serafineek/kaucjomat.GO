@@ -1,8 +1,12 @@
 package com.kaucjomat.go
 
+import com.kaucjomat.go.data.remote.GoogleSignInHelper
+import com.kaucjomat.go.data.repository.SupabaseAuthRepository
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UserRoleTest {
@@ -18,5 +22,24 @@ class UserRoleTest {
     fun `initials tworzy inicjaly z nazwy uzytkownika`() {
         val session = UserSession(displayName = "Anna Kowalska")
         assertEquals("AK", session.initials)
+    }
+
+    @Test
+    fun `signInWithGoogle loguje uzytkownika lokalnie i odrzuca pusty token`() = runBlocking {
+        val repo = SupabaseAuthRepository()
+        val invalid = repo.signInWithGoogle(idToken = "   ")
+        assertTrue(invalid.isFailure)
+
+        val valid = repo.signInWithGoogle(
+            idToken = "test-id-token",
+            emailHint = "jan.nowak@gmail.com",
+            displayNameHint = "Jan Nowak",
+        )
+        assertTrue(valid.isSuccess)
+        val session = valid.getOrThrow()
+        assertTrue(session.isAuthenticated)
+        assertEquals("Jan Nowak", session.displayName)
+        assertEquals("jan.nowak@gmail.com", session.email)
+        assertEquals(64, GoogleSignInHelper.sha256Hex("nonce").length)
     }
 }

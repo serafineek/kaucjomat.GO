@@ -14,14 +14,17 @@ Wszystkiemu, czego nie da się wyklikać z poziomu kodu aplikacji, poświęcona 
    - `supabase/migrations/0008_machine_proposals.sql`
    - `supabase/migrations/0009_proposal_photo_url.sql`
    - `supabase/migrations/0010_machine_photo_learning_rpc.sql`
+   - `supabase/migrations/0011_google_auth_profile_trigger.sql`
    - Opcjonalnie: `supabase/seed.sql` (startowe kaucjomaty na terenie całego Podkarpacia).
 2. **Uzupełnij `local.properties`** w katalogu głównym repozytorium:
    ```properties
    SUPABASE_URL=https://twoj-projekt.supabase.co
    SUPABASE_ANON_KEY=twoj_klucz_anon
    GOOGLE_PLACES_API_KEY=opcjonalny_klucz_google_places_api
+   GOOGLE_WEB_CLIENT_ID=id_klienta_web_oauth.apps.googleusercontent.com
    ```
    *(Po dodaniu `GOOGLE_PLACES_API_KEY` aplikacja automatycznie pobiera prawdziwe zdjęcia lokalizacji z Google Maps zamiast zapasowych ikon sieci.)*
+   *(Po dodaniu `GOOGLE_WEB_CLIENT_ID` oraz włączeniu providera Google w **Authentication -> Providers -> Google** w Supabase aplikacja obsługuje natywne logowanie przez Google Credential Manager.)*
 3. **Wdróż Edge Function `notify-store-overflow`**:
    ```powershell
    supabase functions deploy notify-store-overflow

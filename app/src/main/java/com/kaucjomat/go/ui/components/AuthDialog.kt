@@ -1,5 +1,7 @@
 package com.kaucjomat.go.ui.components
 
+import android.content.Context
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,14 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,13 +25,91 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.data.remote.GoogleSignInHelper
+import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.UserSession
+import kotlinx.coroutines.launch
+
+/**
+ * Pobiera token Google z Credential Manager i przekazuje go do repozytorium autoryzacji.
+ */
+suspend fun signInWithGoogleCredential(context: Context): Result<UserSession> =
+    GoogleSignInHelper.requestGoogleIdToken(context).fold(
+        onSuccess = { payload ->
+            AppRepositories.authRepository.signInWithGoogle(
+                idToken = payload.idToken,
+                rawNonce = payload.rawNonce,
+                emailHint = payload.email,
+                displayNameHint = payload.displayName,
+            )
+        },
+        onFailure = { err -> Result.failure(err) },
+    )
+
+/**
+ * Podłączony do repozytorium autoryzacji dialog logowania i rejestracji użytkownika.
+ */
+@Composable
+fun ConnectedAuthDialog(
+    onDismiss: () -> Unit,
+    onAuthenticated: () -> Unit = onDismiss,
+    showGoogleOption: Boolean = true,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun submitAuth(fallbackError: String, action: suspend () -> Result<UserSession>) {
+        isSubmitting = true
+        errorMessage = null
+        scope.launch {
+            val result = action()
+            isSubmitting = false
+            result.onSuccess {
+                onAuthenticated()
+            }.onFailure { err ->
+                errorMessage = err.message ?: fallbackError
+            }
+        }
+    }
+
+    AuthDialog(
+        isSubmitting = isSubmitting,
+        errorMessage = errorMessage,
+        showGoogleOption = showGoogleOption,
+        onDismiss = onDismiss,
+        onSignIn = { email, password ->
+            submitAuth("Błąd logowania") {
+                AppRepositories.authRepository.signIn(email, password)
+            }
+        },
+        onSignUp = { email, password, displayName ->
+            submitAuth("Błąd rejestracji") {
+                AppRepositories.authRepository.signUp(email, password, displayName)
+            }
+        },
+        onGoogleSignIn = {
+            submitAuth("Błąd logowania przez Google") {
+                signInWithGoogleCredential(context)
+            }
+        },
+    )
+}
 
 /**
  * Dialog M3 logowania oraz rejestracji konta użytkownika w Supabase Auth.
@@ -45,6 +122,7 @@ fun AuthDialog(
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (email: String, password: String, displayName: String) -> Unit,
     onGoogleSignIn: () -> Unit = {},
+    showGoogleOption: Boolean = true,
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -64,97 +142,45 @@ fun AuthDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onGoogleSignIn,
-                    enabled = !isSubmitting,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Kontynuuj z Google")
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "lub e-mailem",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = !isRegisterMode,
-                        onClick = { isRegisterMode = false },
+                if (showGoogleOption) {
+                    OutlinedButton(
+                        onClick = onGoogleSignIn,
                         enabled = !isSubmitting,
-                        label = { Text("Logowanie") },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilterChip(
-                        selected = isRegisterMode,
-                        onClick = { isRegisterMode = true },
-                        enabled = !isSubmitting,
-                        label = { Text("Rejestracja") },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                if (isRegisterMode) {
-                    OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it },
-                        enabled = !isSubmitting,
-                        singleLine = true,
-                        label = { Text("Imię lub nazwa") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        GoogleBadgeIcon(modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Kontynuuj z Google")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "lub e-mailem",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        HorizontalDivider(modifier = Modifier.weight(1f))
+                    }
                 }
 
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    enabled = !isSubmitting,
-                    singleLine = true,
-                    label = { Text("Adres e-mail") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                EmailAuthFormSection(
+                    isRegisterMode = isRegisterMode,
+                    onModeChange = { isRegisterMode = it },
+                    displayName = displayName,
+                    onDisplayNameChange = { displayName = it },
+                    email = email,
+                    onEmailChange = { email = it },
+                    password = password,
+                    onPasswordChange = { password = it },
+                    isSubmitting = isSubmitting,
+                    errorMessage = errorMessage,
                 )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    enabled = !isSubmitting,
-                    singleLine = true,
-                    label = { Text("Hasło (min. 6 znaków)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
             }
         },
         confirmButton = {
@@ -191,4 +217,151 @@ fun AuthDialog(
             }
         },
     )
+}
+
+/**
+ * Współdzielona sekcja pól formularza logowania lub zakładania konta e-mail.
+ */
+@Composable
+fun EmailAuthFormSection(
+    isRegisterMode: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    displayName: String,
+    onDisplayNameChange: (String) -> Unit,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = !isRegisterMode,
+                onClick = { onModeChange(false) },
+                enabled = !isSubmitting,
+                label = { Text("Logowanie") },
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = isRegisterMode,
+                onClick = { onModeChange(true) },
+                enabled = !isSubmitting,
+                label = { Text("Załóż konto") },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (isRegisterMode) {
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = onDisplayNameChange,
+                enabled = !isSubmitting,
+                singleLine = true,
+                label = { Text("Imię lub nazwa") },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = onEmailChange,
+            enabled = !isSubmitting,
+            singleLine = true,
+            label = { Text("Adres e-mail") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            enabled = !isSubmitting,
+            singleLine = true,
+            label = { Text("Hasło (min. 6 znaków)") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (!errorMessage.isNullOrBlank()) {
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/**
+ * Wielokolorowa ikona znaku Google rysowana wektorowo na Canvas.
+ */
+@Composable
+fun GoogleBadgeIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val radius = size.minDimension / 2f
+        drawCircle(color = Color.White, radius = radius)
+
+        val strokeWidth = size.minDimension * 0.17f
+        val inset = strokeWidth * 1.45f
+        val arcTopLeft = Offset(inset, inset)
+        val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = stroke,
+        )
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 135f,
+            sweepAngle = 80f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = stroke,
+        )
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 45f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = stroke,
+        )
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -10f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = stroke,
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.52f, size.height * 0.5f),
+            end = Offset(size.width - inset * 0.7f, size.height * 0.5f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+    }
 }

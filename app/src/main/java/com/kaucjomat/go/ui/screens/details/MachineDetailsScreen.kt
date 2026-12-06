@@ -95,6 +95,7 @@ import com.kaucjomat.go.ui.components.ReturnPackagesDialog
 import com.kaucjomat.go.ui.components.ReviewsSection
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.OnWarningAmberContainer
+import com.kaucjomat.go.ui.theme.WarningAmber
 import com.kaucjomat.go.ui.theme.WarningAmberContainer
 import com.kaucjomat.go.ui.theme.machineStatusStyle
 import com.kaucjomat.go.ui.util.MachinePhotoFallback
@@ -775,16 +776,14 @@ private fun DetailsActionGrid(
             ActionGridTile(
                 icon = Icons.Outlined.Inventory2,
                 title = "Zgłoś pełny",
-                containerColor = WarningAmberContainer,
-                contentColor = OnWarningAmberContainer,
+                iconTint = WarningAmber,
                 onClick = onReportFullClick,
                 modifier = Modifier.weight(1f),
             )
             ActionGridTile(
                 icon = Icons.Outlined.Build,
                 title = "Zgłoś awarię",
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                iconTint = MaterialTheme.colorScheme.error,
                 onClick = onReportFaultClick,
                 modifier = Modifier.weight(1f),
             )
@@ -835,8 +834,7 @@ private fun DetailsActionGrid(
 private fun ActionGridTile(
     icon: ImageVector,
     title: String,
-    containerColor: Color,
-    contentColor: Color,
+    iconTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -844,7 +842,10 @@ private fun ActionGridTile(
         onClick = onClick,
         modifier = modifier.heightIn(min = 76.dp),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier
@@ -856,14 +857,14 @@ private fun ActionGridTile(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
+                tint = iconTint,
                 modifier = Modifier.size(22.dp),
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = contentColor,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )

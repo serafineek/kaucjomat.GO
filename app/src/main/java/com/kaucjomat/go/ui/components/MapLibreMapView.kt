@@ -48,10 +48,12 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -59,8 +61,13 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val DEFAULT_MAPLIBRE_ZOOM = 13.8
+private const val CLUSTER_MAX_ZOOM = 14
+private const val CLUSTER_RADIUS_PX = 52
 private const val MACHINES_SOURCE_ID = "kaucjomat-machines-source"
 private const val MACHINES_LAYER_ID = "kaucjomat-machines-layer"
+private const val CLUSTER_HALO_LAYER_ID = "kaucjomat-cluster-halo-layer"
+private const val CLUSTER_CIRCLES_LAYER_ID = "kaucjomat-cluster-circles-layer"
+private const val CLUSTER_COUNT_LAYER_ID = "kaucjomat-cluster-count-layer"
 private const val ROUTE_SOURCE_ID = "kaucjomat-route-source"
 private const val ROUTE_LAYER_ID = "kaucjomat-route-layer"
 private const val PROP_MACHINE_ID = "machine_id"
@@ -118,10 +125,29 @@ fun MapLibreMapView(
                 val clickedId = hits.firstOrNull()?.getNumberProperty(PROP_MACHINE_ID)?.toLong()
                 if (clickedId != null) {
                     currentOnMachineSelected(clickedId)
-                    true
-                } else {
-                    false
+                    return@addOnMapClickListener true
                 }
+
+                val clusterHits = map.queryRenderedFeatures(screenPoint, CLUSTER_CIRCLES_LAYER_ID)
+                val clusterFeature = clusterHits.firstOrNull() ?: return@addOnMapClickListener false
+                val clusterPoint = clusterFeature.geometry() as? Point ?: return@addOnMapClickListener false
+                val source = map.style?.getSourceAs<GeoJsonSource>(MACHINES_SOURCE_ID)
+                    ?: return@addOnMapClickListener false
+                val expansionZoom = runCatching {
+                    source.getClusterExpansionZoom(clusterFeature).toDouble()
+                }.getOrElse { map.cameraPosition.zoom + 1.6 }
+                val targetZoom = maxOf(expansionZoom + 0.35, map.cameraPosition.zoom + 1.2)
+                    .coerceAtMost(18.0)
+                map.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder()
+                            .target(LatLng(clusterPoint.latitude(), clusterPoint.longitude()))
+                            .zoom(targetZoom)
+                            .build(),
+                    ),
+                    500,
+                )
+                true
             }
         }
     }
@@ -254,7 +280,7 @@ fun MapLibreMapView(
                 val target = distinctPts.first()
                 val position = CameraPosition.Builder()
                     .target(LatLng(target.latitude, target.longitude))
-                    .zoom(14.8)
+                    .zoom(15.2)
                     .build()
                 map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 650)
             } else {
@@ -362,17 +388,82 @@ private suspend fun renderMachinePins(
     if (existingSource != null) {
         existingSource.setGeoJson(collection)
     } else {
-        style.addSource(GeoJsonSource(MACHINES_SOURCE_ID, collection))
+        val clusterOptions = GeoJsonOptions()
+            .withCluster(true)
+            .withClusterMaxZoom(CLUSTER_MAX_ZOOM)
+            .withClusterRadius(CLUSTER_RADIUS_PX)
+            .withClusterMinPoints(2)
+        style.addSource(GeoJsonSource(MACHINES_SOURCE_ID, collection, clusterOptions))
     }
 
     if (style.getLayer(MACHINES_LAYER_ID) == null) {
-        val symbolLayer = SymbolLayer(MACHINES_LAYER_ID, MACHINES_SOURCE_ID).withProperties(
-            PropertyFactory.iconImage(Expression.get(PROP_PIN_IMAGE_ID)),
-            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-            PropertyFactory.iconAllowOverlap(true),
-            PropertyFactory.iconIgnorePlacement(true),
-        )
+        val symbolLayer = SymbolLayer(MACHINES_LAYER_ID, MACHINES_SOURCE_ID)
+            .withFilter(Expression.not(Expression.has("point_count")))
+            .withProperties(
+                PropertyFactory.iconImage(Expression.get(PROP_PIN_IMAGE_ID)),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+            )
         style.addLayer(symbolLayer)
+    }
+
+    if (style.getLayer(CLUSTER_HALO_LAYER_ID) == null) {
+        val haloLayer = CircleLayer(CLUSTER_HALO_LAYER_ID, MACHINES_SOURCE_ID)
+            .withFilter(Expression.has("point_count"))
+            .withProperties(
+                PropertyFactory.circleColor("#1B6D3D"),
+                PropertyFactory.circleOpacity(0.22f),
+                PropertyFactory.circleRadius(
+                    Expression.step(
+                        Expression.get("point_count"),
+                        Expression.literal(24f),
+                        Expression.stop(10, 28f),
+                        Expression.stop(30, 33f),
+                    ),
+                ),
+            )
+        style.addLayer(haloLayer)
+    }
+
+    if (style.getLayer(CLUSTER_CIRCLES_LAYER_ID) == null) {
+        val clusterCircleLayer = CircleLayer(CLUSTER_CIRCLES_LAYER_ID, MACHINES_SOURCE_ID)
+            .withFilter(Expression.has("point_count"))
+            .withProperties(
+                PropertyFactory.circleColor(
+                    Expression.step(
+                        Expression.get("point_count"),
+                        Expression.color(0xFF1B6D3D.toInt()),
+                        Expression.stop(10, Expression.color(0xFF13552F.toInt())),
+                        Expression.stop(30, Expression.color(0xFF0A3D20.toInt())),
+                    ),
+                ),
+                PropertyFactory.circleRadius(
+                    Expression.step(
+                        Expression.get("point_count"),
+                        Expression.literal(18f),
+                        Expression.stop(10, 22f),
+                        Expression.stop(30, 26f),
+                    ),
+                ),
+                PropertyFactory.circleStrokeWidth(2.5f),
+                PropertyFactory.circleStrokeColor("#FFFFFF"),
+            )
+        style.addLayer(clusterCircleLayer)
+    }
+
+    if (style.getLayer(CLUSTER_COUNT_LAYER_ID) == null) {
+        val clusterCountLayer = SymbolLayer(CLUSTER_COUNT_LAYER_ID, MACHINES_SOURCE_ID)
+            .withFilter(Expression.has("point_count"))
+            .withProperties(
+                PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+                PropertyFactory.textSize(13f),
+                PropertyFactory.textColor("#FFFFFF"),
+                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textIgnorePlacement(true),
+                PropertyFactory.textAllowOverlap(true),
+            )
+        style.addLayer(clusterCountLayer)
     }
 }
 

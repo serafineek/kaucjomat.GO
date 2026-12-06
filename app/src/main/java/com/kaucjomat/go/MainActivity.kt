@@ -9,7 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -22,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -34,6 +37,7 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
 import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
 import com.kaucjomat.go.ui.navigation.TopLevelDestination
+import com.kaucjomat.go.ui.screens.welcome.StartupWelcomeScreen
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 
 class MainActivity : ComponentActivity() {
@@ -42,14 +46,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LearnedPhotoCache.init(applicationContext)
         enableEdgeToEdge()
+        val themePrefs = getSharedPreferences("kaucjomat_settings", MODE_PRIVATE)
         setContent {
-            val systemDark = isSystemInDarkTheme()
-            var isDarkTheme by rememberSaveable { mutableStateOf(systemDark) }
+            var isDarkTheme by rememberSaveable {
+                mutableStateOf(themePrefs.getBoolean("dark_theme", false))
+            }
 
             KaucjomatGoTheme(darkTheme = isDarkTheme) {
                 KaucjomatGoApp(
                     isDarkTheme = isDarkTheme,
-                    onToggleDarkTheme = { isDarkTheme = it },
+                    onToggleDarkTheme = { dark ->
+                        isDarkTheme = dark
+                        themePrefs.edit().putBoolean("dark_theme", dark).apply()
+                    },
                 )
             }
         }
@@ -64,7 +73,9 @@ fun KaucjomatGoApp(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
     val session by AppRepositories.authRepository.session.collectAsState()
+    var showStartupScreen by rememberSaveable { mutableStateOf(!isPreview) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* Zgoda lub odmowa zostaje obsłużona w systemie */ }
@@ -81,35 +92,50 @@ fun KaucjomatGoApp(
         }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
-
-    Scaffold(
+    Crossfade(
+        targetState = showStartupScreen,
+        animationSpec = tween(durationMillis = 520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
         modifier = modifier.fillMaxSize(),
-        bottomBar = {
-            if (showBottomBar) {
-                KaucjomatBottomBar(
-                    currentRoute = currentRoute,
-                    onNavigate = { destination ->
-                        navController.navigate(destination.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+        label = "startup_crossfade",
+    ) { isWelcomeVisible ->
+        if (isWelcomeVisible) {
+            StartupWelcomeScreen(
+                isAlreadyAuthenticated = session.isAuthenticated,
+                isDarkTheme = isDarkTheme,
+                onContinueToApp = { showStartupScreen = false },
+            )
+        } else {
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val currentRoute = backStackEntry?.destination?.route
+            val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = {
+                    if (showBottomBar) {
+                        KaucjomatBottomBar(
+                            currentRoute = currentRoute,
+                            onNavigate = { destination ->
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                KaucjomatNavHost(
+                    navController = navController,
+                    isDarkTheme = isDarkTheme,
+                    onToggleDarkTheme = onToggleDarkTheme,
+                    modifier = Modifier.padding(innerPadding),
                 )
             }
-        },
-    ) { innerPadding ->
-        KaucjomatNavHost(
-            navController = navController,
-            isDarkTheme = isDarkTheme,
-            onToggleDarkTheme = onToggleDarkTheme,
-            modifier = Modifier.padding(innerPadding),
-        )
+        }
     }
 }
 

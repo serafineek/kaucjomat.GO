@@ -57,18 +57,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.BuildConfig
-import com.kaucjomat.go.data.remote.GoogleSignInHelper
-import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
-import com.kaucjomat.go.ui.components.AuthDialog
+import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlinx.coroutines.launch
 
@@ -87,7 +84,6 @@ fun ProfileScreen(
     onOpenAdminMachines: () -> Unit = {},
 ) {
     val isPreview = LocalInspectionMode.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by if (isPreview) {
         remember { mutableStateOf(UserSession()) }
@@ -96,8 +92,6 @@ fun ProfileScreen(
     }
 
     var showAuthDialog by remember { mutableStateOf(false) }
-    var isAuthSubmitting by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
     var demoModeUnlocked by rememberSaveable { mutableStateOf(false) }
     var secretTapCount by remember { mutableIntStateOf(0) }
 
@@ -226,7 +220,6 @@ fun ProfileScreen(
                     } else {
                         Button(
                             onClick = {
-                                authError = null
                                 showAuthDialog = true
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -378,60 +371,8 @@ fun ProfileScreen(
     }
 
     if (showAuthDialog) {
-        AuthDialog(
-            isSubmitting = isAuthSubmitting,
-            errorMessage = authError,
+        ConnectedAuthDialog(
             onDismiss = { showAuthDialog = false },
-            onSignIn = { email, password ->
-                isAuthSubmitting = true
-                authError = null
-                scope.launch {
-                    val result = AppRepositories.authRepository.signIn(email, password)
-                    isAuthSubmitting = false
-                    result.onSuccess {
-                        showAuthDialog = false
-                    }.onFailure { err ->
-                        authError = err.message ?: "Błąd logowania"
-                    }
-                }
-            },
-            onSignUp = { email, password, name ->
-                isAuthSubmitting = true
-                authError = null
-                scope.launch {
-                    val result = AppRepositories.authRepository.signUp(email, password, name)
-                    isAuthSubmitting = false
-                    result.onSuccess {
-                        showAuthDialog = false
-                    }.onFailure { err ->
-                        authError = err.message ?: "Błąd rejestracji"
-                    }
-                }
-            },
-            onGoogleSignIn = {
-                isAuthSubmitting = true
-                authError = null
-                scope.launch {
-                    val tokenResult = GoogleSignInHelper.requestGoogleIdToken(context)
-                    val result = tokenResult.fold(
-                        onSuccess = { payload ->
-                            AppRepositories.authRepository.signInWithGoogle(
-                                idToken = payload.idToken,
-                                rawNonce = payload.rawNonce,
-                                emailHint = payload.email,
-                                displayNameHint = payload.displayName,
-                            )
-                        },
-                        onFailure = { err -> Result.failure(err) },
-                    )
-                    isAuthSubmitting = false
-                    result.onSuccess {
-                        showAuthDialog = false
-                    }.onFailure { err ->
-                        authError = err.message ?: "Błąd logowania przez Google"
-                    }
-                }
-            },
         )
     }
 }

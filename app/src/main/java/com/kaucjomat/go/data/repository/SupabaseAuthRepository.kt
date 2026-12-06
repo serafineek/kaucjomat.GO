@@ -6,7 +6,9 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.repository.AuthRepository
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +56,62 @@ class SupabaseAuthRepository : AuthRepository {
                 userId = user.id,
                 email = user.email ?: cleanEmail,
                 displayName = profile?.displayName ?: cleanEmail.substringBefore("@"),
+                role = UserRole.fromDbValue(profile?.role),
+                isAuthenticated = true,
+            )
+            _session.value = newSession
+            newSession
+        }
+    }
+
+    override suspend fun signInWithGoogle(
+        idToken: String,
+        rawNonce: String?,
+        emailHint: String?,
+        displayNameHint: String?,
+    ): Result<UserSession> {
+        val cleanToken = idToken.trim()
+        if (cleanToken.isBlank()) {
+            return Result.failure(IllegalArgumentException("Brak poprawnego tokena logowania Google."))
+        }
+
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            val cleanEmail = emailHint?.trim()?.takeIf { it.isNotBlank() } ?: "uzytkownik.google@kaucjomat.go"
+            val cleanName = displayNameHint?.trim()?.takeIf { it.isNotBlank() }
+                ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            val localSession = UserSession(
+                userId = "google-local-${cleanEmail.hashCode()}",
+                email = cleanEmail,
+                displayName = cleanName,
+                role = inferLocalDemoRole(cleanEmail),
+                isAuthenticated = true,
+            )
+            _session.value = localSession
+            return Result.success(localSession)
+        }
+
+        return runCatching {
+            client.auth.signInWith(IDToken) {
+                this.idToken = cleanToken
+                provider = Google
+                if (!rawNonce.isNullOrBlank()) {
+                    nonce = rawNonce
+                }
+            }
+            val user = client.auth.currentUserOrNull()
+                ?: error("Brak aktywnej sesji po logowaniu przez Google.")
+            val profile = fetchProfile(client, user.id)
+            val resolvedEmail = user.email ?: emailHint
+            val resolvedName = profile?.displayName
+                ?: displayNameHint?.takeIf { it.isNotBlank() }
+                ?: resolvedEmail?.substringBefore("@")
+                ?: "Użytkownik Google"
+
+            val newSession = UserSession(
+                userId = user.id,
+                email = resolvedEmail,
+                displayName = resolvedName,
                 role = UserRole.fromDbValue(profile?.role),
                 isAuthenticated = true,
             )

@@ -12,6 +12,13 @@ interface AuthRepository {
 
     suspend fun signIn(email: String, password: String): Result<UserSession>
 
+    suspend fun signInWithGoogle(
+        idToken: String,
+        rawNonce: String? = null,
+        emailHint: String? = null,
+        displayNameHint: String? = null,
+    ): Result<UserSession>
+
     suspend fun signUp(
         email: String,
         password: String,

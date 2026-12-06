@@ -75,11 +75,13 @@ import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
 import com.kaucjomat.go.location.hasLocationPermission
+import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePreviewSheet
 import com.kaucjomat.go.ui.components.MapLibreMapView
 import com.kaucjomat.go.ui.components.MapSearchAndFilters
 import com.kaucjomat.go.ui.components.ProposeMachineDialog
+import com.kaucjomat.go.ui.components.showLoginPromptSnackbar
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.util.formatDistanceMeters
 import com.kaucjomat.go.ui.util.openExternalNavigation
@@ -125,6 +127,7 @@ fun MapScreen(
     var travelMode by remember { mutableStateOf(TravelMode.WALK) }
     var activeRoute by remember { mutableStateOf<ActiveNavigationRoute?>(null) }
     var showProposeDialog by remember { mutableStateOf(false) }
+    var showAuthDialog by remember { mutableStateOf(false) }
     var isSubmittingProposal by remember { mutableStateOf(false) }
     var proposalError by remember { mutableStateOf<String?>(null) }
 
@@ -405,8 +408,10 @@ fun MapScreen(
                 onClick = {
                     if (!session.isAuthenticated) {
                         scope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Zaloguj się w zakładce Profil, aby zgłosić nowy kaucjomat.",
+                            showLoginPromptSnackbar(
+                                snackbarHostState = snackbarHostState,
+                                message = "Zaloguj się, aby zgłosić nowy kaucjomat.",
+                                onOpenLogin = { showAuthDialog = true },
                             )
                         }
                     } else {
@@ -498,6 +503,17 @@ fun MapScreen(
                             proposalError = err.message ?: "Nie udało się wysłać zgłoszenia."
                         }
                     }
+                },
+            )
+        }
+
+        if (showAuthDialog) {
+            ConnectedAuthDialog(
+                onDismiss = { showAuthDialog = false },
+                onAuthenticated = {
+                    showAuthDialog = false
+                    proposalError = null
+                    showProposeDialog = true
                 },
             )
         }

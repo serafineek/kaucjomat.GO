@@ -88,11 +88,13 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
+import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.ReportMachineDialog
 import com.kaucjomat.go.ui.components.ReturnPackagesDialog
 import com.kaucjomat.go.ui.components.ReviewsSection
+import com.kaucjomat.go.ui.components.showLoginPromptSnackbar
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.OnWarningAmberContainer
 import com.kaucjomat.go.ui.theme.WarningAmber
@@ -137,6 +139,7 @@ fun MachineDetailsScreen(
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var isEmptying by remember { mutableStateOf(false) }
     var showAddReviewDialog by remember { mutableStateOf(false) }
+    var showAuthDialog by remember { mutableStateOf(false) }
     var isSubmittingReview by remember { mutableStateOf(false) }
     var reviewsRefreshTick by remember { mutableIntStateOf(0) }
     var reviews by remember(machine.id) { mutableStateOf<List<MachineReview>>(emptyList()) }
@@ -282,8 +285,10 @@ fun MachineDetailsScreen(
                 onAddReviewClick = {
                     if (!session.isAuthenticated) {
                         scope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Zaloguj się w zakładce Profil, aby dodać opinię o kaucjomacie.",
+                            showLoginPromptSnackbar(
+                                snackbarHostState = snackbarHostState,
+                                message = "Zaloguj się, aby dodać opinię o kaucjomacie.",
+                                onOpenLogin = { showAuthDialog = true },
                             )
                         }
                     } else {
@@ -375,6 +380,16 @@ fun MachineDetailsScreen(
                         snackbarHostState.showSnackbar(err.message ?: "Błąd zapisu opinii")
                     }
                 }
+            },
+        )
+    }
+
+    if (showAuthDialog) {
+        ConnectedAuthDialog(
+            onDismiss = { showAuthDialog = false },
+            onAuthenticated = {
+                showAuthDialog = false
+                showAddReviewDialog = true
             },
         )
     }

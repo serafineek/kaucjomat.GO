@@ -1,5 +1,6 @@
 package com.kaucjomat.go
 
+import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.remote.GoogleSignInHelper
 import com.kaucjomat.go.data.repository.SupabaseAuthRepository
 import com.kaucjomat.go.domain.model.UserRole
@@ -41,5 +42,10 @@ class UserRoleTest {
         assertEquals("Jan Nowak", session.displayName)
         assertEquals("jan.nowak@gmail.com", session.email)
         assertEquals(64, GoogleSignInHelper.sha256Hex("nonce").length)
+    }
+
+    @Test
+    fun `AuthSessionStore bez inicjalizacji bezpiecznie zwraca null`() {
+        assertEquals(null, AuthSessionStore.loadSession())
     }
 }

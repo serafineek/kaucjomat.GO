@@ -1,5 +1,6 @@
 package com.kaucjomat.go.data.repository
 
+import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.remote.dto.ProfileDto
 import com.kaucjomat.go.domain.model.UserRole
@@ -21,8 +22,16 @@ import kotlinx.serialization.json.put
  * (z lokalnym trybem kont testowych przed konfiguracją kluczy Supabase).
  */
 class SupabaseAuthRepository : AuthRepository {
-    private val _session = MutableStateFlow(UserSession())
+    private val _session = MutableStateFlow(AuthSessionStore.loadSession() ?: UserSession())
     override val session: StateFlow<UserSession> = _session.asStateFlow()
+
+    private fun updateAuthenticatedSession(newSession: UserSession): UserSession {
+        _session.value = newSession
+        if (newSession.isAuthenticated) {
+            AuthSessionStore.saveSession(newSession)
+        }
+        return newSession
+    }
 
     override suspend fun signIn(email: String, password: String): Result<UserSession> {
         val cleanEmail = email.trim()
@@ -40,8 +49,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = role,
                 isAuthenticated = true,
             )
-            _session.value = localSession
-            return Result.success(localSession)
+            return Result.success(updateAuthenticatedSession(localSession))
         }
 
         return runCatching {
@@ -59,8 +67,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = UserRole.fromDbValue(profile?.role),
                 isAuthenticated = true,
             )
-            _session.value = newSession
-            newSession
+            updateAuthenticatedSession(newSession)
         }
     }
 
@@ -87,8 +94,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = inferLocalDemoRole(cleanEmail),
                 isAuthenticated = true,
             )
-            _session.value = localSession
-            return Result.success(localSession)
+            return Result.success(updateAuthenticatedSession(localSession))
         }
 
         return runCatching {
@@ -115,8 +121,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = UserRole.fromDbValue(profile?.role),
                 isAuthenticated = true,
             )
-            _session.value = newSession
-            newSession
+            updateAuthenticatedSession(newSession)
         }
     }
 
@@ -140,8 +145,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = UserRole.USER,
                 isAuthenticated = true,
             )
-            _session.value = localSession
-            return Result.success(localSession)
+            return Result.success(updateAuthenticatedSession(localSession))
         }
 
         return runCatching {
@@ -160,8 +164,7 @@ class SupabaseAuthRepository : AuthRepository {
                 role = UserRole.USER,
                 isAuthenticated = user != null,
             )
-            _session.value = newSession
-            newSession
+            updateAuthenticatedSession(newSession)
         }
     }
 
@@ -170,6 +173,7 @@ class SupabaseAuthRepository : AuthRepository {
         return runCatching {
             client?.auth?.signOut()
             _session.value = UserSession()
+            AuthSessionStore.clearSession()
         }
     }
 
@@ -188,12 +192,14 @@ class SupabaseAuthRepository : AuthRepository {
         val preservedName = current.displayName.takeIf {
             current.isAuthenticated && it.isNotBlank() && !it.startsWith("Demo ")
         }
-        _session.value = UserSession(
-            userId = current.userId ?: "demo-${role.dbValue}",
-            email = current.email ?: fallbackEmail,
-            displayName = preservedName ?: fallbackName,
-            role = role,
-            isAuthenticated = true,
+        updateAuthenticatedSession(
+            UserSession(
+                userId = current.userId ?: "demo-${role.dbValue}",
+                email = current.email ?: fallbackEmail,
+                displayName = preservedName ?: fallbackName,
+                role = role,
+                isAuthenticated = true,
+            ),
         )
     }
 

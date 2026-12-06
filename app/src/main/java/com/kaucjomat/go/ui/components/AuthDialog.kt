@@ -19,6 +19,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +46,24 @@ import com.kaucjomat.go.data.remote.GoogleSignInHelper
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserSession
 import kotlinx.coroutines.launch
+
+/**
+ * Wyświetla Snackbar informujący o wymaganym logowaniu z bezpośrednią akcją otwarcia okna logowania.
+ */
+suspend fun showLoginPromptSnackbar(
+    snackbarHostState: SnackbarHostState,
+    message: String,
+    onOpenLogin: () -> Unit,
+) {
+    val result = snackbarHostState.showSnackbar(
+        message = message,
+        actionLabel = "Zaloguj",
+        duration = SnackbarDuration.Short,
+    )
+    if (result == SnackbarResult.ActionPerformed) {
+        onOpenLogin()
+    }
+}
 
 /**
  * Pobiera token Google z Credential Manager i przekazuje go do repozytorium autoryzacji.

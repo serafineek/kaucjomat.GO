@@ -70,6 +70,7 @@ import com.kaucjomat.go.domain.model.TravelMode
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
+import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
@@ -346,6 +347,28 @@ fun MapScreen(
                         userSelectedManually = true
                         searchFocusPoints = listOf(RoutePoint(machine.latitude, machine.longitude))
                         searchFocusTrigger++
+                    },
+                    onFindNearestAvailable = {
+                        val nearest = findNearestAvailableMachine(machines)
+                        if (nearest == null) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Brak sprawnego kaucjomatu w pobliżu")
+                            }
+                        } else {
+                            suppressAutoSearchFocus = true
+                            searchQuery = ""
+                            hadSearchQuery = false
+                            selectedFilter = MapFilter.ALL
+                            selectedMachineId = nearest.id
+                            userSelectedManually = true
+                            searchFocusPoints = listOf(RoutePoint(nearest.latitude, nearest.longitude))
+                            searchFocusTrigger++
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    "Wybrano najbliższy wolny: #${nearest.code} (${nearest.fillPct}%)",
+                                )
+                            }
+                        }
                     },
                     onSearchSubmit = {
                         if (searchQuery.trim().isNotEmpty()) {

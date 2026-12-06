@@ -59,6 +59,22 @@ fun buildSearchSuggestions(
         .toList()
 }
 
+/**
+ * Wybiera najbliższy sprawny i niepełny kaucjomat (< 80% zapełnienia),
+ * z awaryjnym wyborem najbliższego sprawnego punktu gdy wszystkie są prawie pełne.
+ */
+fun findNearestAvailableMachine(
+    machines: List<Machine>,
+    maxFillPct: Int = 79,
+): Machine? {
+    val sortedByDistance = machines.sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+    return sortedByDistance.firstOrNull {
+        it.status == MachineStatus.WORKING && it.fillPct <= maxFillPct
+    } ?: sortedByDistance.firstOrNull {
+        it.status == MachineStatus.WORKING
+    }
+}
+
 private fun matchesQuery(machine: Machine, normalizedQuery: String): Boolean =
     machine.name.lowercase().contains(normalizedQuery) ||
         machine.storeName.lowercase().contains(normalizedQuery) ||

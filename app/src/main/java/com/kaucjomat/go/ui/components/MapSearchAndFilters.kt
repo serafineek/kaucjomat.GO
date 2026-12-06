@@ -27,7 +27,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -71,6 +74,7 @@ fun MapSearchAndFilters(
     avatarInitials: String = "KG",
     suggestions: List<Machine> = emptyList(),
     onSuggestionSelected: (Machine) -> Unit = {},
+    onFindNearestAvailable: (() -> Unit)? = null,
     onSearchSubmit: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
@@ -250,6 +254,31 @@ fun MapSearchAndFilters(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onFindNearestAvailable != null) {
+                AssistChip(
+                    onClick = onFindNearestAvailable,
+                    label = {
+                        Text(
+                            text = "Najbliższy wolny",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.NearMe,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    border = null,
+                )
+            }
             MapFilter.entries.forEach { filter ->
                 val selected = filter == selectedFilter
                 FilterChip(

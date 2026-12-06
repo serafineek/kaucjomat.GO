@@ -5,6 +5,7 @@ import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.MapFilter
 import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
+import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,5 +57,18 @@ class FilterMachinesUseCaseTest {
         assertTrue(suggestions.isNotEmpty())
         assertTrue(suggestions.size <= 3)
         assertTrue(suggestions.all { it.address.contains("rejtana", ignoreCase = true) })
+    }
+
+    @Test
+    fun `findNearestAvailableMachine wybiera najblizszy sprawny automat ponizej progu zapelnienia`() {
+        val nearest = findNearestAvailableMachine(sample)
+        assertTrue(nearest != null)
+        assertEquals(MachineStatus.WORKING, nearest?.status)
+        assertTrue((nearest?.fillPct ?: 100) < 80)
+
+        val allAlmostFull = sample.filter { it.status == MachineStatus.WORKING }.map { it.copy(fillPct = 85) }
+        val fallback = findNearestAvailableMachine(allAlmostFull)
+        assertTrue(fallback != null)
+        assertEquals(MachineStatus.WORKING, fallback?.status)
     }
 }

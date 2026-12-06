@@ -68,6 +68,7 @@ import com.kaucjomat.go.domain.model.MapFilter
 import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.domain.model.TravelMode
 import com.kaucjomat.go.domain.model.UserSession
+import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
@@ -111,6 +112,7 @@ fun MapScreen(
     var searchFocusPoints by remember { mutableStateOf<List<RoutePoint>>(emptyList()) }
     var searchFocusTrigger by remember { mutableIntStateOf(0) }
     var hadSearchQuery by remember { mutableStateOf(false) }
+    var suppressAutoSearchFocus by remember { mutableStateOf(false) }
     var machines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
@@ -136,6 +138,12 @@ fun MapScreen(
             machines = machines,
             query = searchQuery,
             filter = selectedFilter,
+        )
+    }
+    val searchSuggestions = remember(filteredMachines, searchQuery) {
+        buildSearchSuggestions(
+            machines = filteredMachines,
+            query = searchQuery,
         )
     }
     val selectedMachine = remember(filteredMachines, selectedMachineId) {
@@ -224,7 +232,9 @@ fun MapScreen(
         if (trimmed.length >= 2) {
             hadSearchQuery = true
             delay(420)
-            focusCameraOnSearchResults()
+            if (!suppressAutoSearchFocus) {
+                focusCameraOnSearchResults()
+            }
         } else if (trimmed.isEmpty() && hadSearchQuery) {
             hadSearchQuery = false
             userSelectedManually = false
@@ -322,10 +332,21 @@ fun MapScreen(
             } else {
                 MapSearchAndFilters(
                     query = searchQuery,
-                    onQueryChange = { searchQuery = it },
+                    onQueryChange = {
+                        suppressAutoSearchFocus = false
+                        searchQuery = it
+                    },
                     selectedFilter = selectedFilter,
                     onFilterSelected = { selectedFilter = it },
                     avatarInitials = session.initials,
+                    suggestions = searchSuggestions,
+                    onSuggestionSelected = { machine ->
+                        suppressAutoSearchFocus = true
+                        selectedMachineId = machine.id
+                        userSelectedManually = true
+                        searchFocusPoints = listOf(RoutePoint(machine.latitude, machine.longitude))
+                        searchFocusTrigger++
+                    },
                     onSearchSubmit = {
                         if (searchQuery.trim().isNotEmpty()) {
                             hadSearchQuery = true

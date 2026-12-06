@@ -3,6 +3,7 @@ package com.kaucjomat.go
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.MapFilter
+import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import org.junit.Assert.assertEquals
@@ -45,5 +46,15 @@ class FilterMachinesUseCaseTest {
         assertTrue(result.all { (it.distanceMeters ?: Int.MAX_VALUE) <= 1_200 })
         val distances = result.mapNotNull { it.distanceMeters }
         assertTrue(distances.zipWithNext().all { (a, b) -> a <= b })
+    }
+
+    @Test
+    fun `buildSearchSuggestions zwraca pusta liste dla krotkiego zapytania i ogranicza wyniki`() {
+        assertTrue(buildSearchSuggestions(sample, "a").isEmpty())
+
+        val suggestions = buildSearchSuggestions(sample, "rejtana", limit = 3)
+        assertTrue(suggestions.isNotEmpty())
+        assertTrue(suggestions.size <= 3)
+        assertTrue(suggestions.all { it.address.contains("rejtana", ignoreCase = true) })
     }
 }

@@ -1,7 +1,13 @@
 package com.kaucjomat.go.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,23 +30,33 @@ import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MapFilter
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import com.kaucjomat.go.ui.theme.machineStatusStyle
+import com.kaucjomat.go.ui.util.formatDistanceMeters
 
 /**
  * Pasek wyszukiwania M3 oraz poziome chipy filtrów wyświetlane nad mapą.
@@ -53,9 +69,15 @@ fun MapSearchAndFilters(
     onFilterSelected: (MapFilter) -> Unit,
     modifier: Modifier = Modifier,
     avatarInitials: String = "KG",
+    suggestions: List<Machine> = emptyList(),
+    onSuggestionSelected: (Machine) -> Unit = {},
     onSearchSubmit: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
+    var isSearchFocused by remember { mutableStateOf(false) }
+    var suggestionsDismissed by remember(query) { mutableStateOf(false) }
+    val showSuggestions = isSearchFocused && !suggestionsDismissed && query.trim().length >= 2 && suggestions.isNotEmpty()
+
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
@@ -92,11 +114,15 @@ fun MapSearchAndFilters(
                     }
                     BasicTextField(
                         value = query,
-                        onValueChange = onQueryChange,
+                        onValueChange = { next ->
+                            suggestionsDismissed = false
+                            onQueryChange(next)
+                        },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
+                                suggestionsDismissed = true
                                 focusManager.clearFocus()
                                 onSearchSubmit()
                             },
@@ -105,7 +131,11 @@ fun MapSearchAndFilters(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                isSearchFocused = focusState.isFocused
+                            },
                     )
                 }
 
@@ -141,6 +171,78 @@ fun MapSearchAndFilters(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        AnimatedVisibility(
+            visible = showSuggestions,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    suggestions.forEachIndexed { index, machine ->
+                        val statusStyle = machineStatusStyle(machine.status)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    suggestionsDismissed = true
+                                    focusManager.clearFocus()
+                                    onSuggestionSelected(machine)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(statusStyle.barColor),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = machine.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = machine.address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val distancePrefix = machine.distanceMeters
+                                ?.let { "${formatDistanceMeters(it)} • " }
+                                .orEmpty()
+                            Text(
+                                text = "$distancePrefix${machine.fillPct}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (index < suggestions.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier

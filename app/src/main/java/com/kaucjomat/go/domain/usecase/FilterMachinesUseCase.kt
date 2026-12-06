@@ -19,12 +19,7 @@ fun filterMachines(
     val searched = if (trimmed.isEmpty()) {
         machines
     } else {
-        machines.filter { m ->
-            m.name.lowercase().contains(trimmed) ||
-                m.storeName.lowercase().contains(trimmed) ||
-                m.address.lowercase().contains(trimmed) ||
-                m.code.lowercase().contains(trimmed)
-        }
+        machines.filter { matchesQuery(it, trimmed) }
     }
 
     return when (filter) {
@@ -36,3 +31,36 @@ fun filterMachines(
             .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
     }
 }
+
+/**
+ * Zwraca listę podpowiedzi wyszukiwania posortowaną według trafności i dystansu.
+ */
+fun buildSearchSuggestions(
+    machines: List<Machine>,
+    query: String,
+    limit: Int = 5,
+): List<Machine> {
+    val trimmed = query.trim().lowercase()
+    if (trimmed.length < 2) return emptyList()
+
+    return machines
+        .asSequence()
+        .filter { matchesQuery(it, trimmed) }
+        .sortedWith(
+            compareBy<Machine>(
+                {
+                    !it.storeName.lowercase().startsWith(trimmed) &&
+                        !it.address.lowercase().startsWith(trimmed)
+                },
+                { it.distanceMeters ?: Int.MAX_VALUE },
+            ),
+        )
+        .take(limit)
+        .toList()
+}
+
+private fun matchesQuery(machine: Machine, normalizedQuery: String): Boolean =
+    machine.name.lowercase().contains(normalizedQuery) ||
+        machine.storeName.lowercase().contains(normalizedQuery) ||
+        machine.address.lowercase().contains(normalizedQuery) ||
+        machine.code.lowercase().contains(normalizedQuery)

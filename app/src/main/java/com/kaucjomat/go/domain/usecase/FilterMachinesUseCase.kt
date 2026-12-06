@@ -1,5 +1,6 @@
 package com.kaucjomat.go.domain.usecase
 
+import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.MapFilter
@@ -74,6 +75,26 @@ fun findNearestAvailableMachine(
         it.status == MachineStatus.WORKING
     }
 }
+
+/**
+ * Przelicza dystanse i sortuje kaucjomaty względem wskazanego środka obszaru na mapie.
+ */
+fun sortMachinesAroundLocation(
+    machines: List<Machine>,
+    latitude: Double,
+    longitude: Double,
+): List<Machine> = machines
+    .map { machine ->
+        machine.copy(
+            distanceMeters = distanceMetersBetween(
+                lat1 = latitude,
+                lon1 = longitude,
+                lat2 = machine.latitude,
+                lon2 = machine.longitude,
+            ),
+        )
+    }
+    .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
 
 private fun matchesQuery(machine: Machine, normalizedQuery: String): Boolean =
     machine.name.lowercase().contains(normalizedQuery) ||

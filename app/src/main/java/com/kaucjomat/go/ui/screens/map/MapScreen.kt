@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -71,9 +72,11 @@ import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
+import com.kaucjomat.go.domain.usecase.sortMachinesAroundLocation
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
 import com.kaucjomat.go.location.LocationTracker
+import com.kaucjomat.go.location.UserLocation
 import com.kaucjomat.go.location.hasLocationPermission
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
@@ -109,6 +112,8 @@ fun MapScreen(
         mutableStateOf(if (isPreview) false else hasLocationPermission(context))
     }
     var userLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
+    var areaReferenceLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
+    var pannedCameraLocation by remember { mutableStateOf<UserLocation?>(null) }
     var hasGpsFix by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var routeFocusTrigger by remember { mutableIntStateOf(0) }
@@ -181,6 +186,8 @@ fun MapScreen(
         locationTracker?.fetchCurrentLocation(
             onLocationResult = { freshLocation ->
                 userLocation = freshLocation
+                areaReferenceLocation = freshLocation
+                pannedCameraLocation = null
                 hasGpsFix = true
                 recenterTrigger++
                 val currentRoute = activeRoute
@@ -246,10 +253,10 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(userLocation, isPreview) {
+    LaunchedEffect(areaReferenceLocation, isPreview) {
         if (!isPreview) {
             AppRepositories.machineRepository
-                .observeMachines(userLocation)
+                .observeMachines(areaReferenceLocation)
                 .collect { loaded ->
                     machines = loaded
                     if (!userSelectedManually || selectedMachineId == null || loaded.none { it.id == selectedMachineId }) {
@@ -306,6 +313,9 @@ fun MapScreen(
                 onMachineSelected = { id ->
                     selectedMachineId = id
                     userSelectedManually = true
+                },
+                onMapMovedByUser = { center ->
+                    pannedCameraLocation = center
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -392,6 +402,64 @@ fun MapScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
+                    }
+                }
+
+                val panned = pannedCameraLocation
+                val showSearchAreaButton = panned != null &&
+                    distanceMetersBetween(
+                        areaReferenceLocation.latitude,
+                        areaReferenceLocation.longitude,
+                        panned.latitude,
+                        panned.longitude,
+                    ) >= 2_500
+                AnimatedVisibility(
+                    visible = showSearchAreaButton,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Surface(
+                        onClick = {
+                            val targetCenter = panned ?: return@Surface
+                            areaReferenceLocation = targetCenter
+                            pannedCameraLocation = null
+                            val reordered = sortMachinesAroundLocation(
+                                machines = machines,
+                                latitude = targetCenter.latitude,
+                                longitude = targetCenter.longitude,
+                            )
+                            machines = reordered
+                            val firstInArea = filterMachines(reordered, searchQuery, selectedFilter).firstOrNull()
+                            if (firstInArea != null) {
+                                selectedMachineId = firstInArea.id
+                                userSelectedManually = true
+                            }
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Zaktualizowano punkty w tym obszarze")
+                            }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 4.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.TravelExplore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Szukaj w tym obszarze",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }

@@ -6,6 +6,7 @@ import com.kaucjomat.go.domain.model.MapFilter
 import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
+import com.kaucjomat.go.domain.usecase.sortMachinesAroundLocation
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,5 +71,16 @@ class FilterMachinesUseCaseTest {
         val fallback = findNearestAvailableMachine(allAlmostFull)
         assertTrue(fallback != null)
         assertEquals(MachineStatus.WORKING, fallback?.status)
+    }
+
+    @Test
+    fun `sortMachinesAroundLocation przelicza dystanse i sortuje wzgledem wskazanego obszaru`() {
+        val target = sample.last()
+        val reordered = sortMachinesAroundLocation(sample, target.latitude, target.longitude)
+
+        assertEquals(target.id, reordered.first().id)
+        assertEquals(0, reordered.first().distanceMeters)
+        val distances = reordered.mapNotNull { it.distanceMeters }
+        assertTrue(distances.zipWithNext().all { (a, b) -> a <= b })
     }
 }

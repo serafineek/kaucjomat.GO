@@ -91,10 +91,12 @@ fun MapLibreMapView(
     searchFocusPoints: List<RoutePoint> = emptyList(),
     searchFocusTrigger: Int = 0,
     onMachineSelected: (Long) -> Unit = {},
+    onMapMovedByUser: (UserLocation) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnMachineSelected by rememberUpdatedState(onMachineSelected)
+    val currentOnMapMovedByUser by rememberUpdatedState(onMapMovedByUser)
 
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
@@ -106,6 +108,7 @@ fun MapLibreMapView(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
+    var isUserGestureMove by remember { mutableStateOf(false) }
     val machinePinPhotos = remember { mutableStateMapOf<Long, Bitmap>() }
     val fallbackBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
     val loadedSourceKeys = remember { mutableStateMapOf<Long, String>() }
@@ -119,6 +122,18 @@ fun MapLibreMapView(
                 .target(LatLng(centerLocation.latitude, centerLocation.longitude))
                 .zoom(DEFAULT_MAPLIBRE_ZOOM)
                 .build()
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    isUserGestureMove = true
+                }
+            }
+            map.addOnCameraIdleListener {
+                val target = map.cameraPosition.target
+                if (isUserGestureMove && target != null) {
+                    isUserGestureMove = false
+                    currentOnMapMovedByUser(UserLocation(target.latitude, target.longitude))
+                }
+            }
             map.addOnMapClickListener { latLng ->
                 val screenPoint = map.projection.toScreenLocation(latLng)
                 val hits = map.queryRenderedFeatures(screenPoint, MACHINES_LAYER_ID)

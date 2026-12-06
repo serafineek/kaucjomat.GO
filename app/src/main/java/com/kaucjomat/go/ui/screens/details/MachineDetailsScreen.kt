@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -28,7 +32,11 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Recycling
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,14 +65,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
@@ -78,21 +90,23 @@ import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
-import com.kaucjomat.go.ui.components.MachinePhotoThumbnail
 import com.kaucjomat.go.ui.components.ReportMachineDialog
 import com.kaucjomat.go.ui.components.ReturnPackagesDialog
 import com.kaucjomat.go.ui.components.ReviewsSection
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
-import com.kaucjomat.go.ui.theme.WarningAmber
+import com.kaucjomat.go.ui.theme.OnWarningAmberContainer
+import com.kaucjomat.go.ui.theme.WarningAmberContainer
 import com.kaucjomat.go.ui.theme.machineStatusStyle
 import com.kaucjomat.go.ui.util.MachinePhotoFallback
+import com.kaucjomat.go.ui.util.formatDistanceWithWalkTime
 import com.kaucjomat.go.ui.util.openExternalNavigation
 import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Ekran szczegółów wybranego kaucjomatu ze zdjęciem, wspólnym paskiem zapełnienia oraz akcjami.
+ * Odświeżony ekran szczegółów kaucjomatu w Material Design 3 z dużym zdjęciem hero,
+ * czytelnymi metrykami, wygodnymi kafelkami akcji oraz przypiętym dolnym paskiem nawigacji.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +125,6 @@ fun MachineDetailsScreen(
     } else {
         AppRepositories.authRepository.session.collectAsState()
     }
-    val statusStyle = machineStatusStyle(machine.status)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showPhotoDialog by remember { mutableStateOf(false) }
@@ -130,6 +143,7 @@ fun MachineDetailsScreen(
     val displayedMachine = remember(machine, localPhotoUrl) {
         machine.copy(photoUrl = localPhotoUrl)
     }
+    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
     val averageRating = remember(reviews, machine.ratingAvg) {
         if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else machine.ratingAvg
     }
@@ -167,21 +181,30 @@ fun MachineDetailsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
-                            text = machine.name,
-                            style = MaterialTheme.typography.titleSmall,
+                            text = machine.storeName,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(
-                            text = machine.address,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = machine.code,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -202,8 +225,21 @@ fun MachineDetailsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
+            )
+        },
+        bottomBar = {
+            DetailsNavigationBottomBar(
+                onNavigateInApp = { onNavigateToMachine(machine) },
+                onOpenGoogleMaps = {
+                    val opened = openExternalNavigation(context, machine)
+                    if (!opened) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Brak aplikacji do obsługi map na urządzeniu")
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->
@@ -212,274 +248,32 @@ fun MachineDetailsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = statusStyle.badgeBg,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Surface(
-                                    modifier = Modifier.size(8.dp),
-                                    shape = CircleShape,
-                                    color = statusStyle.barColor,
-                                ) {}
-                                Text(
-                                    text = if (machine.status == MachineStatus.WORKING) {
-                                        "Działa poprawnie"
-                                    } else {
-                                        machine.status.label
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = statusStyle.badgeText,
-                                )
-                            }
-                        }
+            DetailsHeroPhotoCard(
+                machine = displayedMachine,
+                resolvedPhotoUrl = resolvedPhotoUrl,
+                onPhotoClick = { showPhotoDialog = true },
+            )
 
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            color = Color.Transparent,
-                        ) {
-                            Text(
-                                text = machine.openingHours,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
+            DetailsQuickMetricsRow(
+                machine = displayedMachine,
+                averageRating = averageRating,
+                reviewsCount = reviews.size.coerceAtLeast(machine.ratingCount),
+            )
 
-                    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
-                    MachinePhotoThumbnail(
-                        photoUrl = resolvedPhotoUrl,
-                        contentDescription = "Zdjęcie ${displayedMachine.name}",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(148.dp),
-                        fallbackDrawableRes = MachinePhotoFallback.drawableResFor(displayedMachine),
-                        onClick = { showPhotoDialog = true },
-                    )
+            DetailsFillLevelCard(machine = displayedMachine)
 
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Zapełnienie opakowaniami kaucyjnymi:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "${machine.fillPct}%",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = statusStyle.barColor,
-                                )
-                            }
-
-                            LinearProgressIndicator(
-                                progress = { machine.fillPct / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = statusStyle.barColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                strokeCap = StrokeCap.Round,
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = machine.lastEstimatedLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "Poj. ~${machine.capacity} szt.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { onNavigateToMachine(machine) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.NearMe,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Nawiguj w apce",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val opened = openExternalNavigation(context, machine)
-                                if (!opened) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Brak aplikacji do obsługi map na urządzeniu")
-                                    }
-                                }
-                            },
-                            modifier = Modifier.height(42.dp),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Map,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Google Maps",
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = { showReturnDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Recycling,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Oddałem opakowania (aktualizuj zapełnienie)",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilledTonalButton(
-                            onClick = { reportDialogType = ReportType.FULL },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Inventory2,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Zgłoś pełny",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { reportDialogType = ReportType.FAULT },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Build,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Zgłoś awarię",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    if (session.role == UserRole.STORE || session.role == UserRole.ADMIN) {
-                        val alreadyEmpty = machine.fillPct == 0 && machine.status == MachineStatus.WORKING
-                        FilledTonalButton(
-                            onClick = { showEmptyConfirm = true },
-                            enabled = !isEmptying && !alreadyEmpty,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CleaningServices,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    isEmptying -> "Oznaczanie opróżnienia..."
-                                    alreadyEmpty -> "Automat opróżniony (0%)"
-                                    else -> "Oznacz jako opróżniony (0%)"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
+            DetailsActionGrid(
+                machine = displayedMachine,
+                isStaff = session.role == UserRole.STORE || session.role == UserRole.ADMIN,
+                isEmptying = isEmptying,
+                onReturnClick = { showReturnDialog = true },
+                onReportFullClick = { reportDialogType = ReportType.FULL },
+                onReportFaultClick = { reportDialogType = ReportType.FAULT },
+                onMarkEmptiedClick = { showEmptyConfirm = true },
+            )
 
             ReviewsSection(
                 averageRating = averageRating,
@@ -496,6 +290,8 @@ fun MachineDetailsScreen(
                     }
                 },
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -618,6 +414,521 @@ fun MachineDetailsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun DetailsHeroPhotoCard(
+    machine: Machine,
+    resolvedPhotoUrl: String?,
+    onPhotoClick: () -> Unit,
+) {
+    val statusStyle = machineStatusStyle(machine.status)
+    val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
+    val imageModel: Any = resolvedPhotoUrl?.takeIf { it.isNotBlank() } ?: fallbackRes
+
+    Card(
+        onClick = onPhotoClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(216.dp),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = imageModel,
+                contentDescription = "Zdjęcie ${machine.name}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.25f),
+                            0.42f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.78f),
+                        ),
+                    ),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusStyle.badgeBg.copy(alpha = 0.96f),
+                    shadowElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusStyle.barColor),
+                        )
+                        Text(
+                            text = if (machine.status == MachineStatus.WORKING) {
+                                "Działa poprawnie"
+                            } else {
+                                machine.status.label
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = statusStyle.badgeText,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    shadowElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = machine.openingHours,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = machine.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = machine.address,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomIn,
+                        contentDescription = "Powiększ lub zmień zdjęcie",
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsQuickMetricsRow(
+    machine: Machine,
+    averageRating: Double,
+    reviewsCount: Int,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        MetricTile(
+            icon = Icons.Outlined.Place,
+            label = formatDistanceWithWalkTime(machine.distanceMeters),
+            subtitle = "Odległość",
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.weight(1.35f),
+        )
+        MetricTile(
+            icon = Icons.Outlined.Star,
+            label = String.format(Locale.US, "%.1f (%d)", averageRating, reviewsCount),
+            subtitle = "Ocena",
+            containerColor = WarningAmberContainer,
+            contentColor = OnWarningAmberContainer,
+            modifier = Modifier.weight(1f),
+        )
+        MetricTile(
+            icon = Icons.Outlined.Recycling,
+            label = "~${machine.capacity} szt.",
+            subtitle = "Pojemność",
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MetricTile(
+    icon: ImageVector,
+    label: String,
+    subtitle: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = contentColor,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsFillLevelCard(machine: Machine) {
+    val statusStyle = machineStatusStyle(machine.status)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Szacowane zapełnienie",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = machine.lastEstimatedLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = "${machine.fillPct}%",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = statusStyle.barColor,
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { machine.fillPct / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = statusStyle.barColor,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                strokeCap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsActionGrid(
+    machine: Machine,
+    isStaff: Boolean,
+    isEmptying: Boolean,
+    onReturnClick: () -> Unit,
+    onReportFullClick: () -> Unit,
+    onReportFaultClick: () -> Unit,
+    onMarkEmptiedClick: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            onClick = onReturnClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Recycling,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .padding(10.dp)
+                            .size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Oddałem opakowania",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = "Zapisz liczbę oddanych sztuk i zaktualizuj zapełnienie",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ActionGridTile(
+                icon = Icons.Outlined.Inventory2,
+                title = "Zgłoś pełny",
+                containerColor = WarningAmberContainer,
+                contentColor = OnWarningAmberContainer,
+                onClick = onReportFullClick,
+                modifier = Modifier.weight(1f),
+            )
+            ActionGridTile(
+                icon = Icons.Outlined.Build,
+                title = "Zgłoś awarię",
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                onClick = onReportFaultClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (isStaff) {
+            val alreadyEmpty = machine.fillPct == 0 && machine.status == MachineStatus.WORKING
+            Card(
+                onClick = onMarkEmptiedClick,
+                enabled = !isEmptying && !alreadyEmpty,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            isEmptying -> "Oznaczanie opróżnienia..."
+                            alreadyEmpty -> "Automat opróżniony (0%)"
+                            else -> "Oznacz jako opróżniony (0%)"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionGridTile(
+    icon: ImageVector,
+    title: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 76.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsNavigationBottomBar(
+    onNavigateInApp: () -> Unit,
+    onOpenGoogleMaps: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = onNavigateInApp,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.NearMe,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Nawiguj w apce",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            FilledTonalButton(
+                onClick = onOpenGoogleMaps,
+                modifier = Modifier.height(50.dp),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Map,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Google Maps",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 

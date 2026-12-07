@@ -10,6 +10,7 @@ import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.MachineUpsertInput
 import com.kaucjomat.go.location.UserLocation
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -17,13 +18,29 @@ import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
+
+private const val SUPABASE_PAGE_SIZE = 1_000
+private const val SUPABASE_MAX_PAGES = 50
+private const val CACHE_TTL_MS = 120_000L
 
 /**
- * Repozytorium kaucjomatów pobierające dane z Supabase (z bezpiecznym fallbackiem na dane lokalne).
+ * Repozytorium kaucjomatów pobierające pełną bazę dla Polski z Supabase z paginacją
+ * (oraz bezpiecznym fallbackiem na dane lokalne z `poland_machines.json`).
  */
 class SupabaseMachineRepository : MachineRepository {
+
+    private val cacheMutex = Mutex()
+
+    @Volatile
+    private var cachedMachines: List<Machine> = emptyList()
+
+    @Volatile
+    private var lastFetchedAtMs: Long = 0L
 
     override fun observeMachines(userLocation: UserLocation?): Flow<List<Machine>> = flow {
         val client = SupabaseClientProvider.client
@@ -41,6 +58,7 @@ class SupabaseMachineRepository : MachineRepository {
             }
             channel.subscribe()
             changes.collect {
+                invalidateCache()
                 emit(fetchMachines(userLocation).getOrElse { SampleMachines.withDistancesFrom(userLocation) })
             }
         } catch (_: Exception) {
@@ -54,38 +72,70 @@ class SupabaseMachineRepository : MachineRepository {
         val client = SupabaseClientProvider.client
             ?: return Result.success(SampleMachines.withDistancesFrom(userLocation))
 
+        val cached = cachedMachines
+        val now = System.currentTimeMillis()
+        if (cached.isNotEmpty() && (now - lastFetchedAtMs) < CACHE_TTL_MS) {
+            return Result.success(sortWithDistances(cached, userLocation))
+        }
+
         return runCatching {
-            val dtos = if (userLocation != null) {
-                val params = buildJsonObject {
-                    put("user_lat", userLocation.latitude)
-                    put("user_lng", userLocation.longitude)
-                    put("max_distance_meters", 200_000)
-                }
-                client.postgrest.rpc("get_nearest_machines", params).decodeList<MachineDto>()
-            } else {
-                client.postgrest.from("machines").select().decodeList<MachineDto>()
-            }
-
-            val machines = dtos.map { dto ->
-                val domain = dto.toDomain()
-                if (domain.distanceMeters == null && userLocation != null) {
-                    domain.copy(
-                        distanceMeters = distanceMetersBetween(
-                            userLocation.latitude,
-                            userLocation.longitude,
-                            domain.latitude,
-                            domain.longitude,
-                        ),
-                    )
+            cacheMutex.withLock {
+                val freshNow = System.currentTimeMillis()
+                val existing = cachedMachines
+                val baseList = if (existing.isNotEmpty() && (freshNow - lastFetchedAtMs) < CACHE_TTL_MS) {
+                    existing
                 } else {
-                    domain
+                    val allDtos = mutableListOf<MachineDto>()
+                    for (page in 0 until SUPABASE_MAX_PAGES) {
+                        val from = (page * SUPABASE_PAGE_SIZE).toLong()
+                        val to = from + SUPABASE_PAGE_SIZE - 1L
+                        val batch = client.postgrest.from("machines")
+                            .select {
+                                order(column = "id", order = Order.ASCENDING)
+                                range(from = from, to = to)
+                            }
+                            .decodeList<MachineDto>()
+                        allDtos.addAll(batch)
+                        if (batch.size < SUPABASE_PAGE_SIZE) break
+                    }
+
+                    val loaded = allDtos.map { it.toDomain() }
+                    if (loaded.isNotEmpty()) {
+                        cachedMachines = loaded
+                        lastFetchedAtMs = System.currentTimeMillis()
+                    }
+                    loaded
+                }
+
+                if (baseList.isEmpty()) {
+                    SampleMachines.withDistancesFrom(userLocation)
+                } else {
+                    sortWithDistances(baseList, userLocation)
                 }
             }
-
-            machines.ifEmpty { SampleMachines.withDistancesFrom(userLocation) }
         }.recoverCatching {
             SampleMachines.withDistancesFrom(userLocation)
         }
+    }
+
+    private fun invalidateCache() {
+        lastFetchedAtMs = 0L
+    }
+
+    private fun sortWithDistances(
+        machines: List<Machine>,
+        userLocation: UserLocation?,
+    ): List<Machine> {
+        if (userLocation == null) return machines
+        return machines.map { machine ->
+            val distance = distanceMetersBetween(
+                lat1 = userLocation.latitude,
+                lon1 = userLocation.longitude,
+                lat2 = machine.latitude,
+                lon2 = machine.longitude,
+            )
+            machine.copy(distanceMeters = distance)
+        }.sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
     }
 
     override suspend fun upsertMachine(input: MachineUpsertInput): Result<Machine> {
@@ -137,6 +187,7 @@ class SupabaseMachineRepository : MachineRepository {
                     }
                     .decodeSingle<MachineDto>()
             }
+            invalidateCache()
             dto.toDomain()
         }
     }
@@ -157,6 +208,7 @@ class SupabaseMachineRepository : MachineRepository {
                 .delete {
                     filter { eq("id", machineId) }
                 }
+            invalidateCache()
         }
     }
 
@@ -172,10 +224,12 @@ class SupabaseMachineRepository : MachineRepository {
             val params = buildJsonObject {
                 put("p_machine_id", machineId)
             }
-            client.postgrest
+            val updated = client.postgrest
                 .rpc("mark_machine_emptied", params)
                 .decodeAs<MachineDto>()
                 .toDomain()
+            invalidateCache()
+            updated
         }
     }
 }

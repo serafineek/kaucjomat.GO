@@ -11,13 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -25,43 +20,61 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+@Serializable
+private data class SeedMachineEntry(
+    val id: Long,
+    val code: String,
+    val name: String,
+    val storeName: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val status: String = "WORKING",
+    val fillPct: Int = 25,
+    val avgRating: Double = 4.6,
+    val reviewCount: Int = 1,
+    val openingHours: String = "06:00-22:00",
+)
+
 /**
- * Dane startowe kaucjomatów na terenie województwa podkarpackiego ładowane z zasobu `podkarpacie_machines.json`.
- * Zdjęcia (`photoUrl`) pozostają domyślnie puste, aby aplikacja najpierw pobierała zdjęcie z Google Maps
- * lub własne zdjęcie użytkownika, a ikony sieci stanowiły wyłącznie fallback.
+ * Dane startowe kaucjomatów na terenie całej Polski ładowane z zasobu `poland_machines.json`.
+ * Zdjęcia (`photoUrl`) pozostają domyślnie puste, aby aplikacja pobierała zdjęcie dopiero wtedy,
+ * gdy użytkownik wyszuka lub otworzy punkt i zdjęcia jeszcze nie ma w bazie.
  */
 object SampleMachines {
-    private val nextId = AtomicLong(2000L)
+    private val nextId = AtomicLong(100_000L)
+    private val seedJson = Json { ignoreUnknownKeys = true }
 
     private val initialMachines: List<Machine> by lazy { loadInitialMachines() }
 
     private fun loadInitialMachines(): List<Machine> {
-        val stream = SampleMachines::class.java.getResourceAsStream("/podkarpacie_machines.json")
+        val stream = SampleMachines::class.java.getResourceAsStream("/poland_machines.json")
+            ?: SampleMachines::class.java.classLoader?.getResourceAsStream("poland_machines.json")
+            ?: SampleMachines::class.java.getResourceAsStream("/podkarpacie_machines.json")
             ?: SampleMachines::class.java.classLoader?.getResourceAsStream("podkarpacie_machines.json")
         val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         if (!raw.isNullOrBlank()) {
             val parsed = runCatching {
-                Json.parseToJsonElement(raw).jsonArray.mapNotNull { element ->
-                    val obj = element.jsonObject
-                    val status = when (obj["status"]?.jsonPrimitive?.content) {
+                seedJson.decodeFromString<List<SeedMachineEntry>>(raw).map { item ->
+                    val status = when (item.status) {
                         "ALMOST_FULL" -> MachineStatus.ALMOST_FULL
                         "FULL" -> MachineStatus.FULL
                         "FAULT" -> MachineStatus.FAULT
                         else -> MachineStatus.WORKING
                     }
                     Machine(
-                        id = obj["id"]?.jsonPrimitive?.long ?: return@mapNotNull null,
-                        code = obj["code"]?.jsonPrimitive?.content ?: return@mapNotNull null,
-                        name = obj["name"]?.jsonPrimitive?.content ?: return@mapNotNull null,
-                        storeName = obj["storeName"]?.jsonPrimitive?.content ?: return@mapNotNull null,
-                        address = obj["address"]?.jsonPrimitive?.content ?: return@mapNotNull null,
-                        latitude = obj["latitude"]?.jsonPrimitive?.double ?: return@mapNotNull null,
-                        longitude = obj["longitude"]?.jsonPrimitive?.double ?: return@mapNotNull null,
+                        id = item.id,
+                        code = item.code,
+                        name = item.name,
+                        storeName = item.storeName,
+                        address = item.address,
+                        latitude = item.latitude,
+                        longitude = item.longitude,
                         status = status,
-                        fillPct = obj["fillPct"]?.jsonPrimitive?.int ?: 25,
-                        ratingAvg = obj["avgRating"]?.jsonPrimitive?.double ?: 4.6,
-                        ratingCount = obj["reviewCount"]?.jsonPrimitive?.int ?: 1,
-                        openingHours = obj["openingHours"]?.jsonPrimitive?.content ?: "06:00-22:00",
+                        fillPct = item.fillPct,
+                        ratingAvg = item.avgRating,
+                        ratingCount = item.reviewCount,
+                        openingHours = item.openingHours,
                     )
                 }
             }.getOrNull()

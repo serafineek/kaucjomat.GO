@@ -126,7 +126,7 @@ fun MapScreen(
     var machines by remember {
         mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
     }
-    var selectedMachineId by remember { mutableStateOf<Long?>(machines.firstOrNull()?.id) }
+    var selectedMachineId by remember { mutableStateOf<Long?>(null) }
     var userSelectedManually by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MapFilter.ALL) }
@@ -261,8 +261,8 @@ fun MapScreen(
                 .observeMachines(areaReferenceLocation)
                 .collect { loaded ->
                     machines = loaded
-                    if (!userSelectedManually || selectedMachineId == null || loaded.none { it.id == selectedMachineId }) {
-                        selectedMachineId = loaded.firstOrNull()?.id
+                    if (selectedMachineId != null && loaded.none { it.id == selectedMachineId }) {
+                        selectedMachineId = null
                     }
                 }
         }
@@ -430,10 +430,15 @@ fun MapScreen(
                                 longitude = targetCenter.longitude,
                             )
                             machines = reordered
-                            val firstInArea = filterMachines(reordered, searchQuery, selectedFilter).firstOrNull()
-                            if (firstInArea != null) {
-                                selectedMachineId = firstInArea.id
-                                userSelectedManually = true
+                            if (searchQuery.trim().isNotEmpty()) {
+                                val firstInArea = filterMachines(reordered, searchQuery, selectedFilter).firstOrNull()
+                                if (firstInArea != null) {
+                                    selectedMachineId = firstInArea.id
+                                    userSelectedManually = true
+                                }
+                            } else {
+                                selectedMachineId = null
+                                userSelectedManually = false
                             }
                             scope.launch {
                                 snackbarHostState.showSnackbar("Zaktualizowano punkty w tym obszarze")

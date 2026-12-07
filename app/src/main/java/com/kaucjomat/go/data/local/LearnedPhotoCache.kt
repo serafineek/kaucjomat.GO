@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
 private const val PREFS_NAME = "learned_machine_photos"
 private const val KEY_PREFIX_LOCAL = "local_"
 private const val KEY_PREFIX_REMOTE = "remote_"
+private const val KEY_PREFIX_MISSING_AT = "missing_at_"
+private const val MISSING_CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
 private const val LEARNED_DIR = "learned_photos"
 private const val MACHINE_PHOTOS_BUCKET = "machine-photos"
 
@@ -28,9 +30,36 @@ object LearnedPhotoCache {
     @Volatile
     private var appContext: Context? = null
     private val syncedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val inMemoryMissingUntil = ConcurrentHashMap<Long, Long>()
 
     fun init(context: Context) {
         appContext = context.applicationContext
+    }
+
+    fun isKnownMissing(machineId: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val memUntil = inMemoryMissingUntil[machineId]
+        if (memUntil != null) {
+            if (nowMs < memUntil) return true
+            inMemoryMissingUntil.remove(machineId)
+        }
+        val ctx = appContext ?: return false
+        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val markedAt = prefs.getLong("$KEY_PREFIX_MISSING_AT$machineId", 0L)
+        if (markedAt <= 0L) return false
+        val valid = (nowMs - markedAt) < MISSING_CACHE_TTL_MS
+        if (valid) {
+            inMemoryMissingUntil[machineId] = markedAt + MISSING_CACHE_TTL_MS
+        }
+        return valid
+    }
+
+    fun markKnownMissing(machineId: Long, nowMs: Long = System.currentTimeMillis()) {
+        inMemoryMissingUntil[machineId] = nowMs + MISSING_CACHE_TTL_MS
+        val ctx = appContext ?: return
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("$KEY_PREFIX_MISSING_AT$machineId", nowMs)
+            .apply()
     }
 
     fun getLearnedPhotoUri(machineId: Long): String? {
@@ -53,9 +82,11 @@ object LearnedPhotoCache {
             file.parentFile?.mkdirs()
             file.writeBytes(jpegBytes)
             val fileUri = Uri.fromFile(file).toString()
+            inMemoryMissingUntil.remove(machineId)
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString("$KEY_PREFIX_LOCAL$machineId", fileUri)
+                .remove("$KEY_PREFIX_MISSING_AT$machineId")
                 .apply()
             fileUri
         }.getOrNull()

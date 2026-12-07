@@ -33,6 +33,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.local.LearnedPhotoCache
+import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AuthSessionStore.init(applicationContext)
         LearnedPhotoCache.init(applicationContext)
+        GooglePlacePhotoResolver.init(applicationContext)
         enableEdgeToEdge()
         val themePrefs = getSharedPreferences("kaucjomat_settings", MODE_PRIVATE)
         setContent {

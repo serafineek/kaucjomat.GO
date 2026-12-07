@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,10 +31,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.data.remote.LocationPhotoResolver
 import com.kaucjomat.go.location.UserLocation
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
@@ -69,6 +71,7 @@ fun ProposeMachineDialog(
     ) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var storeName by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var latText by remember(initialLocation) {
@@ -101,25 +104,13 @@ fun ProposeMachineDialog(
         }
     }
 
-    LaunchedEffect(storeName, address, latText, lngText) {
-        val cleanStore = storeName.trim()
-        val cleanAddress = address.trim()
-        val lat = latText.replace(',', '.').toDoubleOrNull()
-        val lng = lngText.replace(',', '.').toDoubleOrNull()
-        if (cleanStore.length < 3 || cleanAddress.length < 4 || lat == null || lng == null) {
-            googlePhotoUrl = null
-            return@LaunchedEffect
-        }
-        delay(450)
-        checkingGooglePhoto = true
-        googlePhotoUrl = LocationPhotoResolver.resolvePhotoUrl(
-            storeName = cleanStore,
-            address = cleanAddress,
-            latitude = lat,
-            longitude = lng,
-        )
-        checkingGooglePhoto = false
-    }
+    val canCheckGoogle = GooglePlacePhotoResolver.isConfigured &&
+        storeName.trim().length >= 3 &&
+        address.trim().length >= 4 &&
+        latText.replace(',', '.').toDoubleOrNull() != null &&
+        lngText.replace(',', '.').toDoubleOrNull() != null &&
+        userPhotoUri == null &&
+        !checkingGooglePhoto
 
     val effectivePhotoUrl = userPhotoUri?.toString() ?: googlePhotoUrl
     val effectiveError = localError ?: errorMessage
@@ -213,7 +204,7 @@ fun ProposeMachineDialog(
                                 userPhotoUri != null -> "Dodano własne zdjęcie lokalizacji"
                                 checkingGooglePhoto -> "Szukanie zdjęcia okolicy..."
                                 googlePhotoUrl != null -> "Znaleziono zdjęcie lokalizacji (możesz też dodać własne)"
-                                else -> "Brak zdjęcia okolicy — zrób zdjęcie lub wybierz z galerii:"
+                                else -> "Zrób zdjęcie, wybierz z galerii lub sprawdź w Google (opcjonalnie):"
                             }
                             Text(
                                 text = photoStatusText,
@@ -223,6 +214,38 @@ fun ProposeMachineDialog(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                            )
+                        }
+                    }
+
+                    if (GooglePlacePhotoResolver.isConfigured && userPhotoUri == null) {
+                        OutlinedButton(
+                            enabled = canCheckGoogle,
+                            onClick = {
+                                val lat = latText.replace(',', '.').toDoubleOrNull() ?: return@OutlinedButton
+                                val lng = lngText.replace(',', '.').toDoubleOrNull() ?: return@OutlinedButton
+                                scope.launch {
+                                    checkingGooglePhoto = true
+                                    googlePhotoUrl = LocationPhotoResolver.resolvePhotoUrl(
+                                        storeName = storeName.trim(),
+                                        address = address.trim(),
+                                        latitude = lat,
+                                        longitude = lng,
+                                    )
+                                    checkingGooglePhoto = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ImageSearch,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (checkingGooglePhoto) "Sprawdzanie..." else "Sprawdź zdjęcie w Google Maps",
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
                     }

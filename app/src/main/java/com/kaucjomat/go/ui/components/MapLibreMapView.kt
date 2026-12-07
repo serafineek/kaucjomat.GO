@@ -26,7 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
-import com.kaucjomat.go.data.remote.LocationPhotoResolver
+import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.location.UserLocation
@@ -220,14 +220,15 @@ fun MapLibreMapView(
             photoRevision++
         }
 
-        // Następnie własne zdjęcia lub zdjęcia lokalizacji (Google Places -> KartaView) dla najbliższych punktów i wybranego
-        val priorityTargets = (machines.take(25) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
+        // Ładuj bitmapy wyłącznie z już zapisanych zdjęć w bazie lub lokalnym cache (zero zapytań do Google API w tle)
+        val priorityTargets = (machines.take(80) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
             .distinctBy { it.id }
 
         coroutineScope {
             priorityTargets.map { machine ->
                 async(Dispatchers.IO) {
-                    val resolvedUrl = LocationPhotoResolver.resolveForMachine(machine)
+                    val resolvedUrl = machine.photoUrl?.takeIf { it.isNotBlank() }
+                        ?: LearnedPhotoCache.getLearnedPhotoUri(machine.id)
                         ?: return@async null
 
                     if (loadedSourceKeys[machine.id] == resolvedUrl) return@async null

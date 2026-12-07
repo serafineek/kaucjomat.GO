@@ -16,50 +16,80 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private const val ROUTE_CACHE_TTL_MS = 10L * 60L * 1000L
+private const val ROUTE_CACHE_MAX_ENTRIES = 80
+
+private data class CachedRouteEntry(
+    val route: ActiveNavigationRoute,
+    val cachedAtMs: Long,
+)
+
 /**
- * Wyznacza trasę pieszą lub samochodową z publicznego API OSRM (OpenStreetMap)
- * z bezpiecznym fallbackiem do linii prostej i dystansu Haversine offline.
+ * Wyznacza trasę pieszą lub samochodową z darmowego API OSRM (OpenStreetMap)
+ * z pamięcią podręczną (chroniącą darmowy limit zapytań) oraz fallbackiem offline.
  */
 object OsrmRouteRepository {
+
+    private val routeCache = ConcurrentHashMap<String, CachedRouteEntry>()
 
     suspend fun fetchRoute(
         origin: UserLocation,
         destination: Machine,
         mode: TravelMode,
-    ): ActiveNavigationRoute = withContext(Dispatchers.IO) {
-        val url = String.format(
-            Locale.US,
-            "https://router.project-osrm.org/route/v1/%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
-            mode.osrmProfile,
-            origin.longitude,
-            origin.latitude,
-            destination.longitude,
-            destination.latitude,
-        )
-
-        val remote = runCatching {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("User-Agent", "KaucjomatGO-Android/1.0")
+    ): ActiveNavigationRoute {
+        val cacheKey = "${(origin.latitude * 2000).roundToInt()}|${(origin.longitude * 2000).roundToInt()}|${destination.id}|${mode.name}"
+        val now = System.currentTimeMillis()
+        routeCache[cacheKey]?.let { cached ->
+            if ((now - cached.cachedAtMs) < ROUTE_CACHE_TTL_MS) {
+                return cached.route
             }
-            try {
-                if (connection.responseCode !in 200..299) {
-                    null
-                } else {
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    parseOsrmRouteJson(body, destination, mode)
+            routeCache.remove(cacheKey)
+        }
+
+        val resolved = withContext(Dispatchers.IO) {
+            val url = String.format(
+                Locale.US,
+                "https://router.project-osrm.org/route/v1/%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+                mode.osrmProfile,
+                origin.longitude,
+                origin.latitude,
+                destination.longitude,
+                destination.latitude,
+            )
+
+            val remote = runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                    setRequestProperty("User-Agent", "KaucjomatGO-Android/1.0")
                 }
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
+                try {
+                    if (connection.responseCode !in 200..299) {
+                        null
+                    } else {
+                        val body = connection.inputStream.bufferedReader().use { it.readText() }
+                        parseOsrmRouteJson(body, destination, mode)
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
 
-        remote ?: buildFallbackRoute(origin, destination, mode)
+            remote ?: buildFallbackRoute(origin, destination, mode)
+        }
+
+        if (!resolved.isFallbackLine) {
+            if (routeCache.size >= ROUTE_CACHE_MAX_ENTRIES) {
+                routeCache.clear()
+            }
+            routeCache[cacheKey] = CachedRouteEntry(resolved, System.currentTimeMillis())
+        }
+        return resolved
     }
 
     internal fun parseOsrmRouteJson(

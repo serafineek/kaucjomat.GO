@@ -8,6 +8,7 @@ import com.kaucjomat.go.data.remote.dto.UpsertMachineRequest
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.MachineUpsertInput
+import com.kaucjomat.go.location.POLAND_CENTER_LOCATION
 import com.kaucjomat.go.location.UserLocation
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -24,13 +25,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
 
+private const val NEARBY_RADIUS_METERS = 85_000
+private const val NEARBY_MAX_RESULTS = 900
+private const val REMOTE_SEARCH_LIMIT = 80
 private const val SUPABASE_PAGE_SIZE = 1_000
-private const val SUPABASE_MAX_PAGES = 50
+private const val SUPABASE_MAX_PAGES = 25
 private const val CACHE_TTL_MS = 120_000L
 
 /**
- * Repozytorium kaucjomatów pobierające pełną bazę dla Polski z Supabase z paginacją
- * (oraz bezpiecznym fallbackiem na dane lokalne z `poland_machines.json`).
+ * Repozytorium kaucjomatów zoptymalizowane pod darmowy plan Supabase (Free Tier):
+ * - pobiera punkty najbliższe widocznemu obszarowi (`get_machines_nearby_fast`) zamiast pełnej tabeli 18,6k wierszy,
+ * - wyszukuje w całej Polsce po stronie PostgreSQL (`search_machines_pl`),
+ * - zapewnia płynny fallback na lokalny zbiór `poland_machines.json`.
  */
 class SupabaseMachineRepository : MachineRepository {
 
@@ -38,6 +44,9 @@ class SupabaseMachineRepository : MachineRepository {
 
     @Volatile
     private var cachedMachines: List<Machine> = emptyList()
+
+    @Volatile
+    private var cachedAreaKey: String? = null
 
     @Volatile
     private var lastFetchedAtMs: Long = 0L
@@ -72,9 +81,10 @@ class SupabaseMachineRepository : MachineRepository {
         val client = SupabaseClientProvider.client
             ?: return Result.success(SampleMachines.withDistancesFrom(userLocation))
 
+        val areaKey = areaCacheKey(userLocation)
         val cached = cachedMachines
         val now = System.currentTimeMillis()
-        if (cached.isNotEmpty() && (now - lastFetchedAtMs) < CACHE_TTL_MS) {
+        if (cached.isNotEmpty() && cachedAreaKey == areaKey && (now - lastFetchedAtMs) < CACHE_TTL_MS) {
             return Result.success(sortWithDistances(cached, userLocation))
         }
 
@@ -82,26 +92,13 @@ class SupabaseMachineRepository : MachineRepository {
             cacheMutex.withLock {
                 val freshNow = System.currentTimeMillis()
                 val existing = cachedMachines
-                val baseList = if (existing.isNotEmpty() && (freshNow - lastFetchedAtMs) < CACHE_TTL_MS) {
+                val baseList = if (existing.isNotEmpty() && cachedAreaKey == areaKey && (freshNow - lastFetchedAtMs) < CACHE_TTL_MS) {
                     existing
                 } else {
-                    val allDtos = mutableListOf<MachineDto>()
-                    for (page in 0 until SUPABASE_MAX_PAGES) {
-                        val from = (page * SUPABASE_PAGE_SIZE).toLong()
-                        val to = from + SUPABASE_PAGE_SIZE - 1L
-                        val batch = client.postgrest.from("machines")
-                            .select {
-                                order(column = "id", order = Order.ASCENDING)
-                                range(from = from, to = to)
-                            }
-                            .decodeList<MachineDto>()
-                        allDtos.addAll(batch)
-                        if (batch.size < SUPABASE_PAGE_SIZE) break
-                    }
-
-                    val loaded = allDtos.map { it.toDomain() }
+                    val loaded = fetchFromSupabase(client, userLocation)
                     if (loaded.isNotEmpty()) {
                         cachedMachines = loaded
+                        cachedAreaKey = areaKey
                         lastFetchedAtMs = System.currentTimeMillis()
                     }
                     loaded
@@ -118,8 +115,102 @@ class SupabaseMachineRepository : MachineRepository {
         }
     }
 
+    override suspend fun searchRemoteMachines(
+        query: String,
+        userLocation: UserLocation?,
+    ): List<Machine> {
+        val client = SupabaseClientProvider.client ?: return emptyList()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        val ref = userLocation ?: POLAND_CENTER_LOCATION
+        return runCatching {
+            val params = buildJsonObject {
+                put("p_query", trimmed)
+                put("user_lat", ref.latitude)
+                put("user_lng", ref.longitude)
+                put("max_results", REMOTE_SEARCH_LIMIT)
+            }
+            client.postgrest
+                .rpc("search_machines_pl", params)
+                .decodeList<MachineDto>()
+                .map { dto ->
+                    val domain = dto.toDomain()
+                    if (domain.distanceMeters == null && userLocation != null) {
+                        domain.copy(
+                            distanceMeters = distanceMetersBetween(
+                                userLocation.latitude,
+                                userLocation.longitude,
+                                domain.latitude,
+                                domain.longitude,
+                            ),
+                        )
+                    } else {
+                        domain
+                    }
+                }
+        }.getOrDefault(emptyList())
+    }
+
+    private suspend fun fetchFromSupabase(
+        client: io.github.jan.supabase.SupabaseClient,
+        userLocation: UserLocation?,
+    ): List<Machine> {
+        if (userLocation != null) {
+            val fastDtos = runCatching {
+                val params = buildJsonObject {
+                    put("user_lat", userLocation.latitude)
+                    put("user_lng", userLocation.longitude)
+                    put("max_distance_meters", NEARBY_RADIUS_METERS)
+                    put("max_results", NEARBY_MAX_RESULTS)
+                }
+                client.postgrest.rpc("get_machines_nearby_fast", params).decodeList<MachineDto>()
+            }.getOrNull()
+
+            if (!fastDtos.isNullOrEmpty()) {
+                return fastDtos.map { it.toDomain() }
+            }
+
+            val legacyNearby = runCatching {
+                val params = buildJsonObject {
+                    put("user_lat", userLocation.latitude)
+                    put("user_lng", userLocation.longitude)
+                    put("max_distance_meters", NEARBY_RADIUS_METERS)
+                }
+                client.postgrest.rpc("get_nearest_machines", params).decodeList<MachineDto>()
+            }.getOrNull()
+
+            if (!legacyNearby.isNullOrEmpty()) {
+                return legacyNearby.map { it.toDomain() }
+            }
+        }
+
+        val allDtos = mutableListOf<MachineDto>()
+        for (page in 0 until SUPABASE_MAX_PAGES) {
+            val from = (page * SUPABASE_PAGE_SIZE).toLong()
+            val to = from + SUPABASE_PAGE_SIZE - 1L
+            val batch = client.postgrest.from("machines")
+                .select {
+                    order(column = "id", order = Order.ASCENDING)
+                    range(from = from, to = to)
+                }
+                .decodeList<MachineDto>()
+            allDtos.addAll(batch)
+            if (batch.size < SUPABASE_PAGE_SIZE) break
+        }
+        return allDtos.map { it.toDomain() }
+    }
+
+    private fun areaCacheKey(userLocation: UserLocation?): String {
+        if (userLocation == null) return "all"
+        val latBucket = (userLocation.latitude * 10.0).roundToInt()
+        val lngBucket = (userLocation.longitude * 10.0).roundToInt()
+        return "$latBucket|$lngBucket"
+    }
+
     private fun invalidateCache() {
         lastFetchedAtMs = 0L
+        cachedAreaKey = null
     }
 
     private fun sortWithDistances(

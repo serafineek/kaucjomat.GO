@@ -75,7 +75,9 @@ import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
 import com.kaucjomat.go.domain.usecase.sortMachinesAroundLocation
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LOCATION_PERMISSIONS
+import com.kaucjomat.go.location.LastLocationStore
 import com.kaucjomat.go.location.LocationTracker
+import com.kaucjomat.go.location.POLAND_CENTER_LOCATION
 import com.kaucjomat.go.location.UserLocation
 import com.kaucjomat.go.location.hasLocationPermission
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
@@ -113,8 +115,11 @@ fun MapScreen(
     var hasPermission by remember {
         mutableStateOf(if (isPreview) false else hasLocationPermission(context))
     }
-    var userLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
-    var areaReferenceLocation by remember { mutableStateOf(DEFAULT_USER_LOCATION) }
+    val savedInitialLocation = remember(context, isPreview) {
+        if (isPreview) DEFAULT_USER_LOCATION else LastLocationStore.loadSavedLocation(context)
+    }
+    var userLocation by remember { mutableStateOf(savedInitialLocation ?: POLAND_CENTER_LOCATION) }
+    var areaReferenceLocation by remember { mutableStateOf(savedInitialLocation ?: POLAND_CENTER_LOCATION) }
     var pannedCameraLocation by remember { mutableStateOf<UserLocation?>(null) }
     var hasGpsFix by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
@@ -124,7 +129,7 @@ fun MapScreen(
     var hadSearchQuery by remember { mutableStateOf(false) }
     var suppressAutoSearchFocus by remember { mutableStateOf(false) }
     var machines by remember {
-        mutableStateOf(SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION))
+        mutableStateOf(SampleMachines.withDistancesFrom(savedInitialLocation ?: POLAND_CENTER_LOCATION))
     }
     var selectedMachineId by remember { mutableStateOf<Long?>(null) }
     var userSelectedManually by remember { mutableStateOf(false) }
@@ -187,6 +192,7 @@ fun MapScreen(
     fun refreshAndCenterGps(showConfirmation: Boolean) {
         locationTracker?.fetchCurrentLocation(
             onLocationResult = { freshLocation ->
+                LastLocationStore.saveLocation(context, freshLocation)
                 userLocation = freshLocation
                 areaReferenceLocation = freshLocation
                 pannedCameraLocation = null
@@ -227,11 +233,10 @@ fun MapScreen(
         }
     }
 
-    fun focusCameraOnSearchResults() {
-        val matches = filteredMachines
-        val first = matches.firstOrNull() ?: return
+    fun focusCameraOnSearchResults(targetList: List<Machine> = filteredMachines) {
+        val first = targetList.firstOrNull() ?: return
         selectedMachineId = first.id
-        searchFocusPoints = matches
+        searchFocusPoints = targetList
             .filter { distanceMetersBetween(first.latitude, first.longitude, it.latitude, it.longitude) <= 12_000 }
             .take(20)
             .ifEmpty { listOf(first) }
@@ -245,8 +250,28 @@ fun MapScreen(
         if (trimmed.length >= 2) {
             hadSearchQuery = true
             delay(420)
+            val remoteHits = AppRepositories.machineRepository.searchRemoteMachines(
+                query = trimmed,
+                userLocation = areaReferenceLocation,
+            )
+            val mergedMachines = if (remoteHits.isNotEmpty()) {
+                val existingById = machines.associateBy { it.id }
+                val combined = (remoteHits + machines).distinctBy { it.id }.map { item ->
+                    val existing = existingById[item.id]
+                    if (existing != null && item.distanceMeters == null) {
+                        item.copy(distanceMeters = existing.distanceMeters)
+                    } else {
+                        item
+                    }
+                }
+                machines = combined
+                combined
+            } else {
+                machines
+            }
             if (!suppressAutoSearchFocus) {
-                focusCameraOnSearchResults()
+                val matches = filterMachines(mergedMachines, searchQuery, selectedFilter)
+                focusCameraOnSearchResults(matches)
             }
         } else if (trimmed.isEmpty() && hadSearchQuery) {
             hadSearchQuery = false
@@ -305,6 +330,7 @@ fun MapScreen(
                 hasLocationPermission = hasPermission,
                 hasGpsFix = hasGpsFix,
                 recenterTrigger = recenterTrigger,
+                initialZoom = if (savedInitialLocation != null) 13.8 else 5.8,
                 isDarkTheme = isDarkTheme,
                 machines = filteredMachines,
                 selectedMachineId = selectedMachineId,

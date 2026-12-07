@@ -22,12 +22,49 @@ data class UserLocation(
 )
 
 /**
- * Domyślna lokalizacja startowa (centrum Rzeszowa, przed pobraniem lokalizacji GPS).
+ * Domyślna lokalizacja używana przez testy jednostkowe i podglądy UI.
  */
 val DEFAULT_USER_LOCATION = UserLocation(
     latitude = 50.0412,
     longitude = 21.9991,
 )
+
+/**
+ * Geograficzny środek Polski (używany przed pierwszym odczytem GPS lub zapisaną pozycją).
+ */
+val POLAND_CENTER_LOCATION = UserLocation(
+    latitude = 52.0693,
+    longitude = 19.4803,
+)
+
+private const val LOCATION_PREFS_NAME = "kaucjomat_last_location"
+private const val KEY_LAST_LAT = "last_lat"
+private const val KEY_LAST_LNG = "last_lng"
+
+/**
+ * Zapisuje i odczytuje ostatnią znaną pozycję GPS użytkownika między uruchomieniami aplikacji.
+ */
+object LastLocationStore {
+    fun loadSavedLocation(context: Context): UserLocation? {
+        val prefs = context.applicationContext.getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_LAST_LAT) || !prefs.contains(KEY_LAST_LNG)) return null
+        val lat = Double.fromBits(prefs.getLong(KEY_LAST_LAT, 0L))
+        val lng = Double.fromBits(prefs.getLong(KEY_LAST_LNG, 0L))
+        return if (lat in -90.0..90.0 && lng in -180.0..180.0) {
+            UserLocation(lat, lng)
+        } else {
+            null
+        }
+    }
+
+    fun saveLocation(context: Context, location: UserLocation) {
+        context.applicationContext.getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_LAT, location.latitude.toBits())
+            .putLong(KEY_LAST_LNG, location.longitude.toBits())
+            .apply()
+    }
+}
 
 val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,

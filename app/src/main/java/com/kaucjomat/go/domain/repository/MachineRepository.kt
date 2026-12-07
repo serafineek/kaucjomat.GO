@@ -31,6 +31,11 @@ interface MachineRepository {
 
     suspend fun fetchMachines(userLocation: UserLocation?): Result<List<Machine>>
 
+    suspend fun searchRemoteMachines(
+        query: String,
+        userLocation: UserLocation? = null,
+    ): List<Machine> = emptyList()
+
     suspend fun upsertMachine(input: MachineUpsertInput): Result<Machine>
 
     suspend fun deleteMachine(machineId: Long): Result<Unit>

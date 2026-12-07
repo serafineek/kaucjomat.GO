@@ -83,6 +83,7 @@ fun MapLibreMapView(
     hasGpsFix: Boolean,
     recenterTrigger: Int,
     modifier: Modifier = Modifier,
+    initialZoom: Double = DEFAULT_MAPLIBRE_ZOOM,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     machines: List<Machine> = emptyList(),
     selectedMachineId: Long? = null,
@@ -120,7 +121,7 @@ fun MapLibreMapView(
             mapLibreMap = map
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(centerLocation.latitude, centerLocation.longitude))
-                .zoom(DEFAULT_MAPLIBRE_ZOOM)
+                .zoom(initialZoom)
                 .build()
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {

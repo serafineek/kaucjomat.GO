@@ -24,23 +24,31 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -92,11 +100,15 @@ fun ProfileScreen(
     }
 
     var showAuthDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
     var demoModeUnlocked by rememberSaveable { mutableStateOf(false) }
     var secretTapCount by remember { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(session.role, session.isAuthenticated) {
-        if (session.role == UserRole.ADMIN) {
+        if (BuildConfig.DEBUG && session.role == UserRole.ADMIN) {
             demoModeUnlocked = true
         } else if (!session.isAuthenticated) {
             demoModeUnlocked = false
@@ -104,35 +116,40 @@ fun ProfileScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = "Profil",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                if (BuildConfig.DEBUG) {
-                                    secretTapCount++
-                                    if (secretTapCount >= 5) {
-                                        demoModeUnlocked = true
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Profil",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (BuildConfig.DEBUG) {
+                                        secretTapCount++
+                                        if (secretTapCount >= 5) {
+                                            demoModeUnlocked = true
+                                        }
                                     }
-                                }
-                            },
-                        )
-                    },
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        )
-
+                                },
+                            )
+                        },
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -217,6 +234,22 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Wyloguj się")
                         }
+                        TextButton(
+                            onClick = { showDeleteAccountDialog = true },
+                            enabled = !isDeletingAccount,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Usuń konto trwale")
+                        }
                     } else {
                         Button(
                             onClick = {
@@ -280,7 +313,7 @@ fun ProfileScreen(
                 }
             }
 
-            if (demoModeUnlocked || session.role == UserRole.ADMIN) {
+            if (BuildConfig.DEBUG && demoModeUnlocked) {
                 DemoRoleSwitcherCard(
                     currentRole = session.role,
                     isAuthenticated = session.isAuthenticated,
@@ -367,12 +400,88 @@ fun ProfileScreen(
                     onClick = onOpenAdminMachines,
                 )
             }
+
+            RoleShortcutCard(
+                title = "Polityka prywatności i dane (RODO)",
+                subtitle = "Informacje o lokalizacji, zdjęciach oraz usuwaniu konta",
+                icon = Icons.Outlined.PrivacyTip,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = { showPrivacyDialog = true },
+            )
         }
     }
 
     if (showAuthDialog) {
         ConnectedAuthDialog(
             onDismiss = { showAuthDialog = false },
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Polityka prywatności") },
+            text = {
+                Text(
+                    text = "kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
+                        "Aparat lub galeria są używane tylko przy ręcznym dodaniu zdjęcia kaucjomatu. Mapy i wyznaczanie tras korzystają z otwartych usług OpenStreetMap / OpenFreeMap i OSRM.\n\n" +
+                        "W każdej chwili możesz trwale usunąć swoje konto oraz powiązane dane w ekranie Profil (przycisk „Usuń konto trwale”).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text("Rozumiem")
+                }
+            },
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeletingAccount) showDeleteAccountDialog = false },
+            title = { Text("Usunąć konto trwale?") },
+            text = {
+                Text(
+                    text = "Twoje konto użytkownika, tokeny powiadomień oraz wnioski sklepowe zostaną trwale usunięte. Tej operacji nie można cofnąć.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDeletingAccount,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        isDeletingAccount = true
+                        scope.launch {
+                            val res = AppRepositories.authRepository.deleteAccount()
+                            isDeletingAccount = false
+                            showDeleteAccountDialog = false
+                            res.onSuccess {
+                                snackbarHostState.showSnackbar("Konto zostało trwale usunięte.")
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar(
+                                    err.message ?: "Nie udało się usunąć konta. Spróbuj ponownie.",
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (isDeletingAccount) "Usuwanie..." else "Usuń konto")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeletingAccount,
+                    onClick = { showDeleteAccountDialog = false },
+                ) {
+                    Text("Anuluj")
+                }
+            },
         )
     }
 }

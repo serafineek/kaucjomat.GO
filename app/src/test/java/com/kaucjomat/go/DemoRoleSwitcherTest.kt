@@ -27,5 +27,12 @@ class DemoRoleSwitcherTest {
         repository.signOut()
         assertFalse(repository.session.value.isAuthenticated)
         assertEquals(UserRole.USER, repository.session.value.role)
+
+        repository.switchDemoRole(UserRole.STORE)
+        assertTrue(repository.session.value.isAuthenticated)
+        val deleted = repository.deleteAccount()
+        assertTrue(deleted.isSuccess)
+        assertFalse(repository.session.value.isAuthenticated)
+        assertEquals(UserRole.USER, repository.session.value.role)
     }
 }

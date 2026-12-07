@@ -1,5 +1,6 @@
 package com.kaucjomat.go.data.repository
 
+import com.kaucjomat.go.BuildConfig
 import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.remote.dto.ProfileDto
@@ -177,7 +178,20 @@ class SupabaseAuthRepository : AuthRepository {
         }
     }
 
+    override suspend fun deleteAccount(): Result<Unit> {
+        val client = SupabaseClientProvider.client
+        return runCatching {
+            if (client != null) {
+                client.postgrest.rpc("delete_own_account")
+                runCatching { client.auth.signOut() }
+            }
+            _session.value = UserSession()
+            AuthSessionStore.clearSession()
+        }
+    }
+
     override fun switchDemoRole(role: UserRole) {
+        if (SupabaseClientProvider.isConfigured && !BuildConfig.DEBUG) return
         val current = _session.value
         val fallbackName = when (role) {
             UserRole.USER -> "Demo Użytkownik"

@@ -291,8 +291,9 @@ fun distanceMetersBetween(
     val dLon = Math.toRadians(lon2 - lon1)
     val sinLat = sin(dLat / 2.0)
     val sinLon = sin(dLon / 2.0)
-    val a = sinLat * sinLat +
-        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sinLon * sinLon
+    val a = (sinLat * sinLat +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sinLon * sinLon)
+        .coerceIn(0.0, 1.0)
     val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
     return (earthRadiusMeters * c).roundToInt()
 }

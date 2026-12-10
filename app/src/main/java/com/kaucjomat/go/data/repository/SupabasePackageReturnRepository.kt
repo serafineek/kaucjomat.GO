@@ -17,8 +17,8 @@ class SupabasePackageReturnRepository : PackageReturnRepository {
         machineId: Long,
         itemsCount: Int,
     ): Result<Int> {
-        if (itemsCount !in 1..500) {
-            return Result.failure(IllegalArgumentException("Podaj liczbę opakowań od 1 do 500."))
+        if (itemsCount !in 1..100) {
+            return Result.failure(IllegalArgumentException("Podaj liczbę opakowań od 1 do 100."))
         }
 
         val client = SupabaseClientProvider.client
@@ -31,7 +31,9 @@ class SupabasePackageReturnRepository : PackageReturnRepository {
                 put("p_machine_id", machineId)
                 put("p_items_count", itemsCount)
             }
-            client.postgrest.rpc("record_package_return", params).decodeAs<Int>()
+            val nextFill = client.postgrest.rpc("record_package_return", params).decodeAs<Int>()
+            AppRepositories.machineRepository.invalidateCache()
+            nextFill
         }
     }
 }

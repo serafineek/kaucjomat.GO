@@ -12,16 +12,19 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 /**
  * Repozytorium alertów sklepu korzystające z tabeli `public.alerts` i `public.device_tokens`
- * w Supabase (z fallbackiem na lokalny magazyn `SampleStoreAlerts`).
+ * w Supabase (bezpieczne zamykanie kanału Realtime i brak wstrzykiwania fałszywych alertów w produkcji).
  */
 class SupabaseStoreAlertRepository : StoreAlertRepository {
 
@@ -34,7 +37,7 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
             return@flow
         }
 
-        emit(fetchRemoteAlerts(client, machineId) ?: SampleStoreAlerts.currentAlerts(machineId))
+        emit(fetchRemoteAlerts(client, machineId) ?: emptyList())
 
         val channel = client.realtime.channel("alerts-live-${machineId}-${System.currentTimeMillis()}")
         try {
@@ -43,14 +46,19 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
             }
             channel.subscribe()
             changes.collect {
-                emit(fetchRemoteAlerts(client, machineId) ?: SampleStoreAlerts.currentAlerts(machineId))
+                fetchRemoteAlerts(client, machineId)?.let { emit(it) }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             refreshTrigger.collect {
-                emit(fetchRemoteAlerts(client, machineId) ?: SampleStoreAlerts.currentAlerts(machineId))
+                fetchRemoteAlerts(client, machineId)?.let { emit(it) }
             }
         } finally {
-            runCatching { channel.unsubscribe() }
+            withContext(NonCancellable) {
+                runCatching { channel.unsubscribe() }
+                runCatching { client.realtime.removeChannel(channel) }
+            }
         }
     }
 
@@ -66,13 +74,17 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
         }
 
         return runCatching {
-            client.postgrest.from("alerts").update(
+            val updated = client.postgrest.from("alerts").update(
                 {
                     set("is_resolved", true)
                     set("resolved_at", Instant.now().toString())
                 },
             ) {
                 filter { eq("id", alertId) }
+                select()
+            }.decodeList<AlertDto>()
+            if (updated.isEmpty()) {
+                error("Nie udało się oznaczyć alertu jako obsłużonego (brak uprawnień lub nie istnieje).")
             }
             refreshTrigger.update { it + 1 }
         }
@@ -82,8 +94,9 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
 
     override suspend fun setPushEnabled(enabled: Boolean): Result<Unit> {
         SampleStoreAlerts.setPushEnabled(enabled)
-        val client = SupabaseClientProvider.client
-        val userId = client?.auth?.currentUserOrNull()?.id ?: return Result.success(Unit)
+        val client = SupabaseClientProvider.client ?: return Result.success(Unit)
+        val userId = client.auth.currentUserOrNull()?.id
+            ?: return Result.failure(IllegalStateException("Zaloguj się, aby zmienić ustawienia powiadomień."))
 
         return runCatching {
             client.postgrest.from("device_tokens").update(
@@ -100,7 +113,7 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
     private suspend fun fetchRemoteAlerts(
         client: io.github.jan.supabase.SupabaseClient,
         machineId: Long,
-    ): List<StoreAlert>? = runCatching {
+    ): List<StoreAlert>? = try {
         client.postgrest.from("alerts")
             .select {
                 filter { eq("machine_id", machineId) }
@@ -108,5 +121,9 @@ class SupabaseStoreAlertRepository : StoreAlertRepository {
             }
             .decodeList<AlertDto>()
             .map { it.toDomain() }
-    }.getOrNull()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        null
+    }
 }

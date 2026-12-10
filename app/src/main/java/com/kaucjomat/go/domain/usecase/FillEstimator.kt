@@ -15,7 +15,9 @@ fun estimateNewFillPct(
 ): Int {
     if (addedItems <= 0) return currentFillPct.coerceIn(0, 100)
     val safeCapacity = max(1, capacity)
-    val deltaPct = max(1, ((addedItems.toDouble() / safeCapacity.toDouble()) * 100.0).roundToInt())
+    val deltaPct = ((addedItems.toDouble() / safeCapacity.toDouble()) * 100.0)
+        .roundToInt()
+        .coerceIn(1, 100)
     return min(100, currentFillPct.coerceIn(0, 100) + deltaPct)
 }
 

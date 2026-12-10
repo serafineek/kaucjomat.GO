@@ -314,8 +314,8 @@ fun MachineDetailsScreen(
                         itemsCount = itemsCount,
                     )
                     isSubmittingReturn = false
-                    showReturnDialog = false
                     result.onSuccess { updatedPct ->
+                        showReturnDialog = false
                         snackbarHostState.showSnackbar(
                             "Zapisano +$itemsCount szt. • szacowane zapełnienie: $updatedPct%",
                         )
@@ -342,8 +342,8 @@ fun MachineDetailsScreen(
                         note = note,
                     )
                     isSubmittingReport = false
-                    reportDialogType = null
                     result.onSuccess {
+                        reportDialogType = null
                         val msg = if (type == ReportType.FULL) {
                             "Zgłoszono przepełnienie automatu (100%)"
                         } else {
@@ -372,8 +372,8 @@ fun MachineDetailsScreen(
                         comment = comment,
                     )
                     isSubmittingReview = false
-                    showAddReviewDialog = false
                     result.onSuccess {
+                        showAddReviewDialog = false
                         reviewsRefreshTick++
                         snackbarHostState.showSnackbar("Twoja opinia została opublikowana!")
                     }.onFailure { err ->
@@ -397,11 +397,18 @@ fun MachineDetailsScreen(
     if (showPhotoDialog) {
         MachinePhotoDialog(
             machine = displayedMachine,
-            onDismiss = { showPhotoDialog = false },
-            onUploadPhotoClick = {
-                photoPickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
+            onDismiss = { if (!isUploadingPhoto) showPhotoDialog = false },
+            onUploadPhotoClick = if (session.isAuthenticated) {
+                {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                }
+            } else {
+                {
+                    showPhotoDialog = false
+                    showAuthDialog = true
+                }
             },
             isUploading = isUploadingPhoto,
         )

@@ -80,8 +80,8 @@ fun AdminRequestsScreen(
 
     var applications by remember { mutableStateOf<List<StoreApplication>>(emptyList()) }
     var proposals by remember { mutableStateOf<List<MachineProposal>>(emptyList()) }
-    var processingAppId by remember { mutableStateOf<Long?>(null) }
-    var processingProposalId by remember { mutableStateOf<Long?>(null) }
+    var processingAppIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var processingProposalIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isPreview) {
@@ -119,18 +119,19 @@ fun AdminRequestsScreen(
         proposals = orderedProposals,
         machineById = machineById,
         pendingTotal = pendingTotal,
-        processingAppId = processingAppId,
-        processingProposalId = processingProposalId,
+        processingAppIds = processingAppIds,
+        processingProposalIds = processingProposalIds,
         snackbarHostState = snackbarHostState,
         onNavigateBack = onNavigateBack,
         onReviewApplication = { application, approved ->
+            if (processingAppIds.contains(application.id)) return@AdminRequestsContent
+            processingAppIds = processingAppIds + application.id
             scope.launch {
-                processingAppId = application.id
                 val result = AppRepositories.storeApplicationRepository.reviewApplication(
                     applicationId = application.id,
                     approved = approved,
                 )
-                processingAppId = null
+                processingAppIds = processingAppIds - application.id
                 result.onSuccess {
                     val actionText = if (approved) {
                         "Zaakceptowano dostęp dla ${application.storeName}."
@@ -146,13 +147,14 @@ fun AdminRequestsScreen(
             }
         },
         onReviewProposal = { proposal, approved ->
+            if (processingProposalIds.contains(proposal.id)) return@AdminRequestsContent
+            processingProposalIds = processingProposalIds + proposal.id
             scope.launch {
-                processingProposalId = proposal.id
                 val result = AppRepositories.machineProposalRepository.reviewProposal(
                     proposalId = proposal.id,
                     approved = approved,
                 )
-                processingProposalId = null
+                processingProposalIds = processingProposalIds - proposal.id
                 result.onSuccess {
                     val actionText = if (approved) {
                         "Dodano ${proposal.storeName} (${proposal.address}) na mapę."
@@ -180,8 +182,8 @@ private fun AdminRequestsContent(
     proposals: List<MachineProposal>,
     machineById: Map<Long, Machine>,
     pendingTotal: Int,
-    processingAppId: Long?,
-    processingProposalId: Long?,
+    processingAppIds: Set<Long>,
+    processingProposalIds: Set<Long>,
     snackbarHostState: SnackbarHostState,
     onNavigateBack: () -> Unit,
     onReviewApplication: (StoreApplication, Boolean) -> Unit,
@@ -281,7 +283,7 @@ private fun AdminRequestsContent(
                             AdminRequestCard(
                                 application = application,
                                 machine = machineById[application.machineId],
-                                isProcessing = processingAppId == application.id,
+                                isProcessing = processingAppIds.contains(application.id),
                                 onApprove = { onReviewApplication(application, true) },
                                 onReject = { onReviewApplication(application, false) },
                             )
@@ -300,7 +302,7 @@ private fun AdminRequestsContent(
                         items(items = proposals, key = { it.id }) { proposal ->
                             AdminProposalCard(
                                 proposal = proposal,
-                                isProcessing = processingProposalId == proposal.id,
+                                isProcessing = processingProposalIds.contains(proposal.id),
                                 onApprove = { onReviewProposal(proposal, true) },
                                 onReject = { onReviewProposal(proposal, false) },
                             )
@@ -620,8 +622,8 @@ private fun AdminRequestsScreenPreview() {
             proposals = sampleProposals,
             machineById = sampleMachines.associateBy { it.id },
             pendingTotal = 2,
-            processingAppId = null,
-            processingProposalId = null,
+            processingAppIds = emptySet(),
+            processingProposalIds = emptySet(),
             snackbarHostState = remember { SnackbarHostState() },
             onNavigateBack = {},
             onReviewApplication = { _, _ -> },

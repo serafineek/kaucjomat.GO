@@ -1,5 +1,6 @@
 package com.kaucjomat.go.ui.components
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +54,8 @@ import java.util.Locale
 
 /**
  * Dialog zgłaszania nowego (brakującego na mapie) kaucjomatu przez zalogowanego użytkownika.
- * Automatycznie sprawdza zdjęcie z Google Maps, a w razie jego braku pozwala zrobić zdjęcie aparatem lub wgrać z galerii.
+ * Zdjęcia z aparatu/galerii są przesyłane jako osobne `Uri` do uploadu w Supabase Storage
+ * (nigdy nie trafiają do bazy jako lokalny `content://` ani adres z `?key=`).
  */
 @Composable
 fun ProposeMachineDialog(
@@ -67,52 +70,65 @@ fun ProposeMachineDialog(
         longitude: Double,
         openingHours: String,
         note: String?,
-        photoUrl: String?,
+        remotePhotoUrl: String?,
+        localPhotoUri: Uri?,
     ) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var storeName by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var latText by remember(initialLocation) {
+    var storeName by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var latText by rememberSaveable(initialLocation) {
         mutableStateOf(String.format(Locale.US, "%.5f", initialLocation.latitude))
     }
-    var lngText by remember(initialLocation) {
+    var lngText by rememberSaveable(initialLocation) {
         mutableStateOf(String.format(Locale.US, "%.5f", initialLocation.longitude))
     }
-    var openingHours by remember { mutableStateOf("06:00-22:00") }
-    var note by remember { mutableStateOf("") }
-    var googlePhotoUrl by remember { mutableStateOf<String?>(null) }
+    var openingHours by rememberSaveable { mutableStateOf("06:00-22:00") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var googlePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var checkingGooglePhoto by remember { mutableStateOf(false) }
-    var userPhotoUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var userPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    val userPhotoUri = remember(userPhotoUriString) { userPhotoUriString?.let(Uri::parse) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            userPhotoUri = uri
+            userPhotoUriString = uri.toString()
+            localError = null
         }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        if (success && pendingCameraUri != null) {
-            userPhotoUri = pendingCameraUri
+        val pending = pendingCameraUriString
+        pendingCameraUriString = null
+        if (success && pending != null) {
+            userPhotoUriString = pending
+            localError = null
         }
     }
 
-    val canCheckGoogle = GooglePlacePhotoResolver.isConfigured &&
+    val parsedLatPreview = latText.replace(',', '.').toDoubleOrNull()
+    val parsedLngPreview = lngText.replace(',', '.').toDoubleOrNull()
+    val coordsValid = parsedLatPreview != null && parsedLngPreview != null &&
+        parsedLatPreview.isFinite() && parsedLngPreview.isFinite() &&
+        parsedLatPreview in -90.0..90.0 && parsedLngPreview in -180.0..180.0
+
+    val canCheckGoogle = !isSubmitting &&
+        GooglePlacePhotoResolver.isConfigured &&
         storeName.trim().length >= 3 &&
         address.trim().length >= 4 &&
-        latText.replace(',', '.').toDoubleOrNull() != null &&
-        lngText.replace(',', '.').toDoubleOrNull() != null &&
+        coordsValid &&
         userPhotoUri == null &&
         !checkingGooglePhoto
 
-    val effectivePhotoUrl = userPhotoUri?.toString() ?: googlePhotoUrl
+    val previewPhotoUrl = userPhotoUriString ?: googlePhotoUrl
     val effectiveError = localError ?: errorMessage
 
     AlertDialog(
@@ -141,6 +157,7 @@ fun ProposeMachineDialog(
                 OutlinedTextField(
                     value = storeName,
                     onValueChange = { storeName = it },
+                    enabled = !isSubmitting,
                     label = { Text("Sklep / sieć (np. Biedronka)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -148,6 +165,7 @@ fun ProposeMachineDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
+                    enabled = !isSubmitting,
                     label = { Text("Adres i miasto") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -159,6 +177,7 @@ fun ProposeMachineDialog(
                     OutlinedTextField(
                         value = latText,
                         onValueChange = { latText = it },
+                        enabled = !isSubmitting,
                         label = { Text("Szerokość (lat)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -167,6 +186,7 @@ fun ProposeMachineDialog(
                     OutlinedTextField(
                         value = lngText,
                         onValueChange = { lngText = it },
+                        enabled = !isSubmitting,
                         label = { Text("Długość (lng)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -176,6 +196,7 @@ fun ProposeMachineDialog(
                 OutlinedTextField(
                     value = openingHours,
                     onValueChange = { openingHours = it },
+                    enabled = !isSubmitting,
                     label = { Text("Godziny otwarcia") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -183,19 +204,20 @@ fun ProposeMachineDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
+                    enabled = !isSubmitting,
                     label = { Text("Uwagi (opcjonalnie)") },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Sekcja zdjęcia: Google Maps -> w przeciwnym razie aparat lub galeria
+                // Sekcja zdjęcia: bezpieczny podgląd przez Edge Function albo aparat/galeria
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         MachinePhotoThumbnail(
-                            photoUrl = effectivePhotoUrl,
+                            photoUrl = previewPhotoUrl,
                             contentDescription = "Podgląd zdjęcia zgłoszenia",
                             modifier = Modifier.size(64.dp),
                         )
@@ -222,11 +244,12 @@ fun ProposeMachineDialog(
                         OutlinedButton(
                             enabled = canCheckGoogle,
                             onClick = {
-                                val lat = latText.replace(',', '.').toDoubleOrNull() ?: return@OutlinedButton
-                                val lng = lngText.replace(',', '.').toDoubleOrNull() ?: return@OutlinedButton
+                                val lat = parsedLatPreview ?: return@OutlinedButton
+                                val lng = parsedLngPreview ?: return@OutlinedButton
+                                if (!coordsValid) return@OutlinedButton
                                 scope.launch {
                                     checkingGooglePhoto = true
-                                    googlePhotoUrl = LocationPhotoResolver.resolvePhotoUrl(
+                                    googlePhotoUrl = LocationPhotoResolver.resolveProposalPreviewUrl(
                                         storeName = storeName.trim(),
                                         address = address.trim(),
                                         latitude = lat,
@@ -254,8 +277,10 @@ fun ProposeMachineDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                            OutlinedButton(
-                                onClick = {
+                        OutlinedButton(
+                            enabled = !isSubmitting,
+                            onClick = {
+                                try {
                                     val cameraDir = File(context.cacheDir, "camera_photos").apply { mkdirs() }
                                     val tempFile = File(cameraDir, "proposal_${System.currentTimeMillis()}.jpg")
                                     val uri = FileProvider.getUriForFile(
@@ -263,36 +288,48 @@ fun ProposeMachineDialog(
                                         "${context.packageName}.fileprovider",
                                         tempFile,
                                     )
-                                    pendingCameraUri = uri
+                                    pendingCameraUriString = uri.toString()
                                     cameraLauncher.launch(uri)
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AddAPhoto,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Aparat",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
+                                } catch (_: ActivityNotFoundException) {
+                                    pendingCameraUriString = null
+                                    localError = "To urządzenie nie ma dostępnej aplikacji aparatu."
+                                } catch (_: Exception) {
+                                    pendingCameraUriString = null
+                                    localError = "Nie udało się uruchomić aparatu."
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AddAPhoto,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Aparat",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        OutlinedButton(
+                            enabled = !isSubmitting,
+                            onClick = {
+                                runCatching {
                                     galleryLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                     )
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PhotoLibrary,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                }.onFailure {
+                                    localError = "Nie udało się otworzyć galerii."
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Galeria",
                                 style = MaterialTheme.typography.labelMedium,
@@ -314,10 +351,17 @@ fun ProposeMachineDialog(
             Button(
                 enabled = !isSubmitting,
                 onClick = {
+                    if (storeName.trim().length < 2 || address.trim().length < 3) {
+                        localError = "Podaj nazwę sklepu oraz dokładny adres."
+                        return@Button
+                    }
                     val parsedLat = latText.replace(',', '.').toDoubleOrNull()
                     val parsedLng = lngText.replace(',', '.').toDoubleOrNull()
-                    if (parsedLat == null || parsedLng == null) {
-                        localError = "Podaj poprawne współrzędne GPS."
+                    if (parsedLat == null || parsedLng == null ||
+                        !parsedLat.isFinite() || !parsedLng.isFinite() ||
+                        parsedLat !in -90.0..90.0 || parsedLng !in -180.0..180.0
+                    ) {
+                        localError = "Podaj poprawne współrzędne GPS (-90..90, -180..180)."
                         return@Button
                     }
                     localError = null
@@ -328,7 +372,8 @@ fun ProposeMachineDialog(
                         parsedLng,
                         openingHours,
                         note.takeIf { it.isNotBlank() },
-                        effectivePhotoUrl,
+                        googlePhotoUrl,
+                        userPhotoUri,
                     )
                 },
             ) {

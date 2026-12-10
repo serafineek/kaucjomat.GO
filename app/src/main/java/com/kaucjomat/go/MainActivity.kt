@@ -2,20 +2,29 @@ package com.kaucjomat.go
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,7 +53,11 @@ import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
+        splashScreen.setOnExitAnimationListener { splashViewProvider ->
+            // Natychmiastowe oddanie pierwszej klatki do animacji Compose bez podwójnego logo
+            splashViewProvider.remove()
+        }
         super.onCreate(savedInstanceState)
         AuthSessionStore.init(applicationContext)
         LearnedPhotoCache.init(applicationContext)
@@ -54,6 +67,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDarkTheme by rememberSaveable {
                 mutableStateOf(themePrefs.getBoolean("dark_theme", false))
+            }
+
+            DisposableEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                )
+                onDispose {}
             }
 
             KaucjomatGoTheme(darkTheme = isDarkTheme) {
@@ -84,10 +113,18 @@ fun KaucjomatGoApp(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* Zgoda lub odmowa zostaje obsłużona w systemie */ }
 
-    LaunchedEffect(session.isAuthenticated, session.userId, session.role) {
+    LaunchedEffect(isPreview) {
+        if (!isPreview) {
+            AppRepositories.authRepository.syncSessionFromBackend()
+        }
+    }
+
+    LaunchedEffect(showStartupScreen, session.isAuthenticated, session.userId, session.role) {
         if (!session.isAuthenticated) return@LaunchedEffect
-        AppRepositories.deviceTokenRepository.syncCurrentFirebaseToken(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        // pushEnabled = null zachowuje aktualną preferencję użytkownika w bazie
+        AppRepositories.deviceTokenRepository.syncCurrentFirebaseToken(context, pushEnabled = null)
+        if (!showStartupScreen &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             (session.role == UserRole.STORE || session.role == UserRole.ADMIN) &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -96,11 +133,28 @@ fun KaucjomatGoApp(
         }
     }
 
-    Crossfade(
+    val transitionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    AnimatedContent(
         targetState = showStartupScreen,
-        animationSpec = tween(durationMillis = 520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+        transitionSpec = {
+            if (!targetState) {
+                (fadeIn(
+                    animationSpec = tween(durationMillis = 480, delayMillis = 60, easing = transitionEasing),
+                ) + scaleIn(
+                    initialScale = 0.965f,
+                    animationSpec = tween(durationMillis = 520, easing = transitionEasing),
+                )) togetherWith (fadeOut(
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                ) + scaleOut(
+                    targetScale = 1.055f,
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                ))
+            } else {
+                fadeIn(animationSpec = tween(360)) togetherWith fadeOut(animationSpec = tween(260))
+            }
+        },
         modifier = modifier.fillMaxSize(),
-        label = "startup_crossfade",
+        label = "startup_app_transition",
     ) { isWelcomeVisible ->
         if (isWelcomeVisible) {
             StartupWelcomeScreen(

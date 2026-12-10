@@ -23,7 +23,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.kaucjomat.go.data.local.LearnedPhotoCache
@@ -108,6 +108,7 @@ fun MapLibreMapView(
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
+    var isDisposed by remember { mutableStateOf(false) }
     var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
     var isUserGestureMove by remember { mutableStateOf(false) }
     val machinePinPhotos = remember { mutableStateMapOf<Long, Bitmap>() }
@@ -118,6 +119,7 @@ fun MapLibreMapView(
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
+            if (isDisposed) return@getMapAsync
             mapLibreMap = map
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(centerLocation.latitude, centerLocation.longitude))
@@ -168,18 +170,25 @@ fun MapLibreMapView(
         }
     }
 
-    LaunchedEffect(mapLibreMap, styleUrl, hasLocationPermission) {
+    LaunchedEffect(mapLibreMap, styleUrl) {
         val map = mapLibreMap ?: return@LaunchedEffect
         loadedStyle = null
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
-            updateLocationComponent(
-                map = map,
-                style = style,
-                hasPermission = hasLocationPermission,
-                context = context,
-            )
+            if (isDisposed) return@setStyle
             loadedStyle = style
         }
+    }
+
+    LaunchedEffect(mapLibreMap, loadedStyle, hasLocationPermission) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (isDisposed || !style.isFullyLoaded) return@LaunchedEffect
+        updateLocationComponent(
+            map = map,
+            style = style,
+            hasPermission = hasLocationPermission,
+            context = context,
+        )
     }
 
     // Natychmiastowe centrowanie mapy przy pierwszym odczycie GPS oraz przy każdym kliknięciu przycisku GPS
@@ -201,7 +210,8 @@ fun MapLibreMapView(
 
     LaunchedEffect(machines, selectedMachineId) {
         if (machines.isEmpty()) return@LaunchedEffect
-        val imageLoader = ImageLoader(context)
+        // Współdzielony singleton Coil ImageLoader (brak wycieku pul wątków i cache przy kliknięciach pinezek)
+        val imageLoader = context.imageLoader
 
         // Wczytaj wyłącznie unikalne ikony zapasowe dla używanych sieci (kilka współdzielonych bitmap zamiast setek kopii)
         val distinctFallbacks = machines.map { MachinePhotoFallback.drawableResFor(it) }.distinct()
@@ -221,6 +231,9 @@ fun MapLibreMapView(
             photoRevision++
         }
 
+        // Snapshot stanu na wątku głównym przed wejściem na Dispatchers.IO
+        val loadedKeysSnapshot = loadedSourceKeys.toMap()
+
         // Ładuj bitmapy wyłącznie z już zapisanych zdjęć w bazie lub lokalnym cache (zero zapytań do Google API w tle)
         val priorityTargets = (machines.take(80) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
             .distinctBy { it.id }
@@ -228,11 +241,11 @@ fun MapLibreMapView(
         coroutineScope {
             priorityTargets.map { machine ->
                 async(Dispatchers.IO) {
-                    val resolvedUrl = machine.photoUrl?.takeIf { it.isNotBlank() }
+                    val resolvedUrl = machine.photoUrl?.takeIf { it.isNotBlank() && !it.contains("key=") }
                         ?: LearnedPhotoCache.getLearnedPhotoUri(machine.id)
                         ?: return@async null
 
-                    if (loadedSourceKeys[machine.id] == resolvedUrl) return@async null
+                    if (loadedKeysSnapshot[machine.id] == resolvedUrl) return@async null
 
                     val loadedBitmap = runCatching {
                         val request = ImageRequest.Builder(context)
@@ -310,19 +323,50 @@ fun MapLibreMapView(
     }
 
     DisposableEffect(lifecycleOwner, mapView) {
+        var isStarted = false
+        var isResumed = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                Lifecycle.Event.ON_START -> {
+                    if (!isStarted) {
+                        mapView.onStart()
+                        isStarted = true
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!isResumed) {
+                        mapView.onResume()
+                        isResumed = true
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (isResumed) {
+                        mapView.onPause()
+                        isResumed = false
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (isStarted) {
+                        mapView.onStop()
+                        isStarted = false
+                    }
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            isDisposed = true
             lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView.onDestroy()
+            if (isResumed) {
+                runCatching { mapView.onPause() }
+                isResumed = false
+            }
+            if (isStarted) {
+                runCatching { mapView.onStop() }
+                isStarted = false
+            }
+            runCatching { mapView.onDestroy() }
         }
     }
 
@@ -358,6 +402,7 @@ private suspend fun renderMachinePins(
             Triple(machine, imageId, Triple(useDetailed, isSelected, resolvedPhoto ?: fallbackPhoto))
         }
     }
+    if (!style.isFullyLoaded) return
 
     val missingSpecs = specs.filter { (_, imageId, _) -> style.getImage(imageId) == null }
         .distinctBy { (_, imageId, _) -> imageId }
@@ -385,6 +430,7 @@ private suspend fun renderMachinePins(
         }
         rendered.forEach { (id, bmp) -> pendingBitmaps[id] = bmp }
     }
+    if (!style.isFullyLoaded) return
 
     pendingBitmaps.forEach { (id, bmp) ->
         if (style.getImage(id) == null) {
@@ -404,6 +450,7 @@ private suspend fun renderMachinePins(
         }
         FeatureCollection.fromFeatures(features)
     }
+    if (!style.isFullyLoaded) return
     val existingSource = style.getSourceAs<GeoJsonSource>(MACHINES_SOURCE_ID)
     if (existingSource != null) {
         existingSource.setGeoJson(collection)

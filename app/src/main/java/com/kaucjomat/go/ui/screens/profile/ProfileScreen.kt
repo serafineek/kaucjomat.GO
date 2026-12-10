@@ -221,7 +221,13 @@ fun ProfileScreen(
                     if (session.isAuthenticated) {
                         OutlinedButton(
                             onClick = {
-                                scope.launch { AppRepositories.authRepository.signOut() }
+                                scope.launch {
+                                    AppRepositories.authRepository.signOut().onFailure { err ->
+                                        snackbarHostState.showSnackbar(
+                                            err.message ?: "Wylogowano lokalnie (błąd synchronizacji sieci).",
+                                        )
+                                    }
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(999.dp),
@@ -326,7 +332,13 @@ fun ProfileScreen(
             }
 
             Card(
-                onClick = onOpenStoreApplication,
+                onClick = {
+                    if (session.isAuthenticated) {
+                        onOpenStoreApplication()
+                    } else {
+                        showAuthDialog = true
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(

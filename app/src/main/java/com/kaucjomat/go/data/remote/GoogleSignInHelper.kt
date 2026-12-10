@@ -35,7 +35,7 @@ object GoogleSignInHelper {
     suspend fun requestGoogleIdToken(context: Context): Result<GoogleSignInPayload> {
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         if (webClientId.isBlank()) {
-            if (!SupabaseClientProvider.isConfigured) {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) {
                 return Result.success(
                     GoogleSignInPayload(
                         idToken = "local-google-demo",
@@ -45,7 +45,7 @@ object GoogleSignInHelper {
                 )
             }
             return Result.failure(
-                IllegalStateException("Skonfiguruj GOOGLE_WEB_CLIENT_ID w local.properties, aby logować przez Google."),
+                IllegalStateException("Logowanie przez Google nie jest obecnie skonfigurowane."),
             )
         }
 

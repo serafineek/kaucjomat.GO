@@ -31,10 +31,27 @@ interface MachineRepository {
 
     suspend fun fetchMachines(userLocation: UserLocation?): Result<List<Machine>>
 
+    suspend fun getMachineById(
+        machineId: Long,
+        userLocation: UserLocation? = null,
+    ): Machine? = null
+
+    suspend fun getMachinesByIds(
+        machineIds: Set<Long>,
+        userLocation: UserLocation? = null,
+    ): List<Machine> = emptyList()
+
+    suspend fun fetchStoreOwnedMachines(
+        ownerUserId: String?,
+        isAdmin: Boolean = false,
+    ): List<Machine> = emptyList()
+
     suspend fun searchRemoteMachines(
         query: String,
         userLocation: UserLocation? = null,
     ): List<Machine> = emptyList()
+
+    fun invalidateCache() {}
 
     suspend fun upsertMachine(input: MachineUpsertInput): Result<Machine>
 

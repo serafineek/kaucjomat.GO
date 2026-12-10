@@ -22,8 +22,7 @@ private const val LEARNED_DIR = "learned_photos"
 private const val MACHINE_PHOTOS_BUCKET = "machine-photos"
 
 /**
- * Trwała pamięć „nauczonych” zdjęć kaucjomatów (plik JPG na telefonie + opcjonalna synchronizacja do Supabase),
- * dzięki której raz pobrane zdjęcie z Google Maps nie zużywa ponownie limitu API przy kolejnych uruchomieniach.
+ * Trwała pamięć „nauczonych” zdjęć kaucjomatów (plik JPG w cacheDir + opcjonalna synchronizacja do Supabase).
  */
 object LearnedPhotoCache {
 
@@ -66,11 +65,24 @@ object LearnedPhotoCache {
         val ctx = appContext ?: return null
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val remote = prefs.getString("$KEY_PREFIX_REMOTE$machineId", null)
+            ?.takeIf { it.startsWith("https://") && !it.contains("key=") }
         val file = photoFile(ctx, machineId)
         if (file.exists() && file.length() > 0L) {
             return Uri.fromFile(file).toString()
         }
-        return remote?.takeIf { it.isNotBlank() }
+        return remote
+    }
+
+    fun saveRemotePhotoUrl(machineId: Long, remoteUrl: String) {
+        if (!remoteUrl.startsWith("https://") || remoteUrl.contains("key=")) return
+        inMemoryMissingUntil.remove(machineId)
+        syncedIds.add(machineId)
+        val ctx = appContext ?: return
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$KEY_PREFIX_REMOTE$machineId", remoteUrl)
+            .remove("$KEY_PREFIX_MISSING_AT$machineId")
+            .apply()
     }
 
     suspend fun saveLearnedPhoto(machineId: Long, jpegBytes: ByteArray): String? = withContext(Dispatchers.IO) {
@@ -78,9 +90,16 @@ object LearnedPhotoCache {
         if (jpegBytes.isEmpty()) return@withContext null
 
         val file = photoFile(ctx, machineId)
+        val tmpFile = File(file.parentFile, "${file.name}.tmp")
         runCatching {
             file.parentFile?.mkdirs()
-            file.writeBytes(jpegBytes)
+            // Atomowy zapis przez plik tymczasowy (brak częściowo zapisanych JPEG-ów dla czytelników)
+            tmpFile.writeBytes(jpegBytes)
+            if (file.exists()) file.delete()
+            if (!tmpFile.renameTo(file)) {
+                file.writeBytes(jpegBytes)
+                tmpFile.delete()
+            }
             val fileUri = Uri.fromFile(file).toString()
             inMemoryMissingUntil.remove(machineId)
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -93,21 +112,26 @@ object LearnedPhotoCache {
     }
 
     suspend fun syncLearnedPhotoToSupabase(machineId: Long, jpegBytes: ByteArray) {
-        if (jpegBytes.isEmpty() || !syncedIds.add(machineId)) return
+        if (jpegBytes.isEmpty()) return
         val client = SupabaseClientProvider.client ?: return
         val ctx = appContext ?: return
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getString("$KEY_PREFIX_REMOTE$machineId", null).isNullOrBlank()) return
 
+        val hasUser = runCatching { client.auth.currentUserOrNull() != null }.getOrDefault(false)
+        if (!hasUser) return
+        if (!syncedIds.add(machineId)) return
+
+        var succeeded = false
         withContext(Dispatchers.IO) {
             runCatching {
-                val hasUser = runCatching { client.auth.currentUserOrNull() != null }.getOrDefault(false)
-                if (!hasUser) return@runCatching
-
                 val objectPath = "learned/machine_$machineId.jpg"
                 val bucket = client.storage.from(MACHINE_PHOTOS_BUCKET)
-                bucket.upload(objectPath, jpegBytes) {
-                    upsert = true
+                // Write-once zgodnie z utwardzoną polityką RLS (migracja 0013)
+                runCatching {
+                    bucket.upload(objectPath, jpegBytes) {
+                        upsert = false
+                    }
                 }
                 val publicUrl = bucket.publicUrl(objectPath)
 
@@ -118,10 +142,14 @@ object LearnedPhotoCache {
                 client.postgrest.rpc("save_learned_machine_photo", params)
 
                 prefs.edit().putString("$KEY_PREFIX_REMOTE$machineId", publicUrl).apply()
+                succeeded = true
             }
+        }
+        if (!succeeded) {
+            syncedIds.remove(machineId)
         }
     }
 
     private fun photoFile(context: Context, machineId: Long): File =
-        File(File(context.filesDir, LEARNED_DIR), "machine_$machineId.jpg")
+        File(File(context.cacheDir, LEARNED_DIR), "machine_$machineId.jpg")
 }

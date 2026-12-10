@@ -62,7 +62,7 @@ class MachineProposalsTest {
     }
 
     @Test
-    fun googlePlacePhotoResolverExtractsMediaUrlCleanly() {
+    fun googlePlacePhotoResolverExtractsValidatedResourceNameWithoutKey() {
         val sampleResponse = """
             {
               "places": [
@@ -75,12 +75,12 @@ class MachineProposalsTest {
             }
         """.trimIndent()
 
-        val url = GooglePlacePhotoResolver.extractPhotoMediaUrl(sampleResponse, "test-api-key")
-        assertEquals(
-            "https://places.googleapis.com/v1/places/ChIJ123/photos/AUjq9j/media?maxWidthPx=640&key=test-api-key",
-            url,
-        )
-        assertNull(GooglePlacePhotoResolver.extractPhotoMediaUrl("{}", "test-api-key"))
+        val resourceName = GooglePlacePhotoResolver.extractPhotoResourceName(sampleResponse)
+        assertEquals("places/ChIJ123/photos/AUjq9j", resourceName)
+        assertNull(GooglePlacePhotoResolver.extractPhotoResourceName("{}"))
+
+        val traversalResponse = """{"places":[{"photos":[{"name":"places/../secret/photos/abc"}]}]}"""
+        assertNull(GooglePlacePhotoResolver.extractPhotoResourceName(traversalResponse))
     }
 
     @Test

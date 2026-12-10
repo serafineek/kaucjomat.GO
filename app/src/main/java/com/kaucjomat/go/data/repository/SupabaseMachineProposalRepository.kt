@@ -4,6 +4,7 @@ import com.kaucjomat.go.data.local.SampleMachineProposals
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
+import com.kaucjomat.go.data.remote.dto.MachineDto
 import com.kaucjomat.go.data.remote.dto.MachineProposalDto
 import com.kaucjomat.go.data.remote.dto.NewMachineProposalRequest
 import com.kaucjomat.go.domain.model.MachineProposal
@@ -11,18 +12,21 @@ import com.kaucjomat.go.domain.repository.MachineProposalRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val DUPLICATE_PROPOSAL_RADIUS_METERS = 60
 
 /**
- * Repozytorium zgłoszeń nowych kaucjomatów (Supabase Postgrest + fallback demo).
+ * Repozytorium zgłoszeń nowych kaucjomatów (Supabase Postgrest + sprawdzanie duplikatów w bazie na żywo).
  */
 class SupabaseMachineProposalRepository : MachineProposalRepository {
 
@@ -36,16 +40,19 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
         }
 
         refreshTrigger.collect {
-            val remote = runCatching {
+            val remote = try {
                 client.postgrest.from("machine_proposals")
                     .select {
                         order(column = "created_at", order = Order.DESCENDING)
                     }
                     .decodeList<MachineProposalDto>()
                     .map { it.toDomain() }
-            }.getOrNull()
-
-            emit(remote ?: SampleMachineProposals.currentAll())
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                emptyList()
+            }
+            emit(remote)
         }
     }
 
@@ -60,28 +67,60 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
     ): Result<MachineProposal> {
         val cleanStore = storeName.trim()
         val cleanAddress = address.trim()
-        if (cleanStore.isBlank() || cleanAddress.isBlank()) {
+        if (cleanStore.length < 2 || cleanAddress.length < 3) {
             return Result.failure(IllegalArgumentException("Podaj nazwę sklepu oraz dokładny adres."))
         }
-        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+        if (!latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
             return Result.failure(IllegalArgumentException("Podaj poprawne współrzędne GPS."))
         }
-
-        val duplicate = SampleMachines.withDistancesFrom(null).firstOrNull { existing ->
-            distanceMetersBetween(existing.latitude, existing.longitude, latitude, longitude) <
-                DUPLICATE_PROPOSAL_RADIUS_METERS
-        }
-        if (duplicate != null) {
-            return Result.failure(
-                IllegalStateException("W tym miejscu istnieje już na mapie ${duplicate.name} (${duplicate.address})."),
-            )
+        val cleanPhotoUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanPhotoUrl != null && (!cleanPhotoUrl.startsWith("https://") || cleanPhotoUrl.contains("key="))) {
+            return Result.failure(IllegalArgumentException("Nieprawidłowy adres URL zdjęcia."))
         }
 
         val client = SupabaseClientProvider.client
-        val userId = client?.auth?.currentUserOrNull()?.id
-        if (client == null || userId == null) {
+        if (client == null) {
+            val duplicate = withContext(Dispatchers.IO) {
+                SampleMachines.withDistancesFrom(null).firstOrNull { existing ->
+                    distanceMetersBetween(existing.latitude, existing.longitude, latitude, longitude) <
+                        DUPLICATE_PROPOSAL_RADIUS_METERS
+                }
+            }
+            if (duplicate != null) {
+                return Result.failure(
+                    IllegalStateException("W tym miejscu istnieje już na mapie ${duplicate.name} (${duplicate.address})."),
+                )
+            }
             return Result.success(
-                SampleMachineProposals.add(cleanStore, cleanAddress, latitude, longitude, openingHours, note, photoUrl),
+                SampleMachineProposals.add(cleanStore, cleanAddress, latitude, longitude, openingHours, note, cleanPhotoUrl),
+            )
+        }
+
+        val userId = client.auth.currentUserOrNull()?.id
+            ?: return Result.failure(IllegalStateException("Zaloguj się, aby zgłosić nowy kaucjomat."))
+
+        // Sprawdzenie duplikatów w aktualnej bazie Supabase (PostGIS) zamiast w statycznym pliku JSON
+        val nearbyDuplicate = runCatching {
+            val params = buildJsonObject {
+                put("user_lat", latitude)
+                put("user_lng", longitude)
+                put("max_distance_meters", 1_000)
+                put("max_results", 10)
+            }
+            client.postgrest.rpc("get_machines_nearby_fast", params)
+                .decodeList<MachineDto>()
+                .map { it.toDomain() }
+                .firstOrNull { existing ->
+                    distanceMetersBetween(existing.latitude, existing.longitude, latitude, longitude) <
+                        DUPLICATE_PROPOSAL_RADIUS_METERS
+                }
+        }.getOrNull()
+
+        if (nearbyDuplicate != null) {
+            return Result.failure(
+                IllegalStateException("W tym miejscu istnieje już na mapie ${nearbyDuplicate.name} (${nearbyDuplicate.address})."),
             )
         }
 
@@ -90,13 +129,13 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
                 .insert(
                     NewMachineProposalRequest(
                         userId = userId,
-                        storeName = cleanStore,
-                        address = cleanAddress,
+                        storeName = cleanStore.take(120),
+                        address = cleanAddress.take(200),
                         latitude = latitude,
                         longitude = longitude,
-                        openingHours = openingHours.trim().ifBlank { "06:00-22:00" },
-                        note = note?.trim()?.takeIf { it.isNotBlank() },
-                        photoUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() },
+                        openingHours = openingHours.trim().ifBlank { "06:00-22:00" }.take(60),
+                        note = note?.trim()?.takeIf { it.isNotBlank() }?.take(500),
+                        photoUrl = cleanPhotoUrl,
                     ),
                 ) {
                     select()
@@ -127,6 +166,9 @@ class SupabaseMachineProposalRepository : MachineProposalRepository {
                 .rpc("review_machine_proposal", params)
                 .decodeAs<MachineProposalDto>()
             refreshTrigger.update { it + 1 }
+            if (approved) {
+                AppRepositories.machineRepository.invalidateCache()
+            }
             updated.toDomain()
         }
     }

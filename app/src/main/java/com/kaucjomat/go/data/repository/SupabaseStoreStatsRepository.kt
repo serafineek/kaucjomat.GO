@@ -1,6 +1,5 @@
 package com.kaucjomat.go.data.repository
 
-import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.local.SampleStoreStats
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.remote.dto.StoreMachineStatsDto
@@ -12,14 +11,15 @@ import kotlinx.serialization.json.put
 
 /**
  * Repozytorium statystyk sklepu korzystające z RPC `get_store_machine_stats`
- * w Supabase (z fallbackiem lokalnym na SampleStoreStats).
+ * w Supabase (bez parsowania 5 MB JSON-a na wątku głównym i bez maskowania błędów fałszywymi KPI).
  */
 class SupabaseStoreStatsRepository : StoreStatsRepository {
 
     override suspend fun loadStoreStats(machineId: Long?): Result<StoreMachineStats> {
-        val fallbackId = machineId ?: SampleMachines.withDistancesFrom(null).firstOrNull()?.id ?: 4L
         val client = SupabaseClientProvider.client
-            ?: return Result.success(SampleStoreStats.getForMachine(fallbackId))
+        if (client == null) {
+            return Result.success(SampleStoreStats.getForMachine(machineId ?: 4L))
+        }
 
         return runCatching {
             val params = buildJsonObject {
@@ -31,8 +31,6 @@ class SupabaseStoreStatsRepository : StoreStatsRepository {
                 .rpc("get_store_machine_stats", params)
                 .decodeAs<StoreMachineStatsDto>()
             dto.toDomain()
-        }.recoverCatching {
-            SampleStoreStats.getForMachine(fallbackId)
         }
     }
 }

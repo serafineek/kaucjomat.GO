@@ -41,6 +41,7 @@ class SupabaseReportRepository(
                 }
             }
             client.postgrest.rpc("submit_machine_report", params)
+            AppRepositories.machineRepository.invalidateCache()
             if (type == ReportType.FULL) {
                 runCatching { overflowNotifier.notifyOverflow(machineId, note) }
             }

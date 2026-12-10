@@ -77,8 +77,9 @@ fun StoreApplicationScreen(
 
     var storeName by remember { mutableStateOf("") }
     var nip by remember { mutableStateOf("") }
-    var selectedMachine by remember(machines) {
-        mutableStateOf(machines.firstOrNull())
+    var selectedMachineId by remember { mutableStateOf(machines.firstOrNull()?.id) }
+    val selectedMachine = remember(machines, selectedMachineId) {
+        machines.firstOrNull { it.id == selectedMachineId } ?: machines.firstOrNull()
     }
     var dropdownExpanded by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -208,7 +209,7 @@ fun StoreApplicationScreen(
                                         Text("${machine.name} • ${machine.address}")
                                     },
                                     onClick = {
-                                        selectedMachine = machine
+                                        selectedMachineId = machine.id
                                         dropdownExpanded = false
                                     },
                                 )

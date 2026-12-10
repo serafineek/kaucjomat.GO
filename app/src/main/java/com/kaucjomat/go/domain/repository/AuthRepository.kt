@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 interface AuthRepository {
     val session: StateFlow<UserSession>
 
+    suspend fun syncSessionFromBackend() {}
+
     suspend fun signIn(email: String, password: String): Result<UserSession>
 
     suspend fun signInWithGoogle(

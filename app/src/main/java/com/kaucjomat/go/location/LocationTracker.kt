@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationCallback
@@ -12,6 +13,7 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Współrzędne geograficzne użytkownika na mapie.
@@ -50,7 +52,7 @@ object LastLocationStore {
         if (!prefs.contains(KEY_LAST_LAT) || !prefs.contains(KEY_LAST_LNG)) return null
         val lat = Double.fromBits(prefs.getLong(KEY_LAST_LAT, 0L))
         val lng = Double.fromBits(prefs.getLong(KEY_LAST_LNG, 0L))
-        return if (lat in -90.0..90.0 && lng in -180.0..180.0) {
+        return if (lat.isFinite() && lng.isFinite() && lat in -90.0..90.0 && lng in -180.0..180.0) {
             UserLocation(lat, lng)
         } else {
             null
@@ -58,6 +60,7 @@ object LastLocationStore {
     }
 
     fun saveLocation(context: Context, location: UserLocation) {
+        if (!location.latitude.isFinite() || !location.longitude.isFinite()) return
         context.applicationContext.getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putLong(KEY_LAST_LAT, location.latitude.toBits())
@@ -81,10 +84,28 @@ fun hasLocationPermission(context: Context): Boolean =
 
 /**
  * Pobiera bieżącą (lub najnowszą znaną) lokalizację GPS użytkownika przez FusedLocationProviderClient.
+ * Używa wyłącznie `applicationContext`, obsługuje anulowanie oraz twardy timeout 8 s.
  */
-class LocationTracker(private val context: Context) {
+class LocationTracker(context: Context) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val fusedClient by lazy {
-        LocationServices.getFusedLocationProviderClient(context)
+        LocationServices.getFusedLocationProviderClient(appContext)
+    }
+
+    private var activeTokenSource: CancellationTokenSource? = null
+    private var activeCallback: LocationCallback? = null
+    private var activeTimeoutRunnable: Runnable? = null
+
+    fun cancel() {
+        activeTokenSource?.cancel()
+        activeTokenSource = null
+        activeCallback?.let { callback ->
+            runCatching { fusedClient.removeLocationUpdates(callback) }
+        }
+        activeCallback = null
+        activeTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeTimeoutRunnable = null
     }
 
     @SuppressLint("MissingPermission")
@@ -92,12 +113,14 @@ class LocationTracker(private val context: Context) {
         onLocationResult: (UserLocation) -> Unit,
         onError: () -> Unit = {},
     ) {
-        if (!hasLocationPermission(context)) {
+        cancel()
+        if (!hasLocationPermission(appContext)) {
             onError()
             return
         }
 
         val tokenSource = CancellationTokenSource()
+        activeTokenSource = tokenSource
         fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, tokenSource.token)
             .addOnSuccessListener { location ->
                 if (location != null) {
@@ -116,7 +139,7 @@ class LocationTracker(private val context: Context) {
         onLocationResult: (UserLocation) -> Unit,
         onError: () -> Unit,
     ) {
-        if (!hasLocationPermission(context)) {
+        if (!hasLocationPermission(appContext)) {
             onError()
             return
         }
@@ -139,6 +162,7 @@ class LocationTracker(private val context: Context) {
         onLocationResult: (UserLocation) -> Unit,
         onError: () -> Unit,
     ) {
+        val finished = AtomicBoolean(false)
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
             .setMaxUpdates(1)
             .setDurationMillis(8_000L)
@@ -146,7 +170,8 @@ class LocationTracker(private val context: Context) {
 
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                fusedClient.removeLocationUpdates(this)
+                if (!finished.compareAndSet(false, true)) return
+                cancel()
                 val loc = result.lastLocation
                 if (loc != null) {
                     onLocationResult(UserLocation(loc.latitude, loc.longitude))
@@ -156,10 +181,23 @@ class LocationTracker(private val context: Context) {
             }
         }
 
+        val timeoutRunnable = Runnable {
+            if (!finished.compareAndSet(false, true)) return@Runnable
+            cancel()
+            onError()
+        }
+
+        activeCallback = callback
+        activeTimeoutRunnable = timeoutRunnable
+        mainHandler.postDelayed(timeoutRunnable, 8_200L)
+
         runCatching {
             fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
         }.onFailure {
-            onError()
+            if (finished.compareAndSet(false, true)) {
+                cancel()
+                onError()
+            }
         }
     }
 }

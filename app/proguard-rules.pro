@@ -1,9 +1,12 @@
 # Project-specific ProGuard / R8 rules for kaucjomat.GO
 
 # Kotlinx Serialization + DTO i modele lokalne (poland_machines.json / Supabase)
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.kaucjomat.go.**$$serializer { *; }
+-keepclassmembers @kotlinx.serialization.Serializable class com.kaucjomat.go.** { *** Companion; }
+-keepclasseswithmembers @kotlinx.serialization.Serializable class com.kaucjomat.go.** { kotlinx.serialization.KSerializer serializer(...); }
 -keep,includedescriptorclasses class com.kaucjomat.go.data.remote.dto.**$$serializer { *; }
 -keepclassmembers class com.kaucjomat.go.data.remote.dto.** { *** Companion; }
 -keepclasseswithmembers class com.kaucjomat.go.data.remote.dto.** { kotlinx.serialization.KSerializer serializer(...); }

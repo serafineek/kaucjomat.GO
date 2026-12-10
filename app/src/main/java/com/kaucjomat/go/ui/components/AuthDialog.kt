@@ -101,8 +101,12 @@ fun ConnectedAuthDialog(
         scope.launch {
             val result = action()
             isSubmitting = false
-            result.onSuccess {
-                onAuthenticated()
+            result.onSuccess { newSession ->
+                if (newSession.isAuthenticated) {
+                    onAuthenticated()
+                } else {
+                    errorMessage = "Sprawdź skrzynkę e-mail i potwierdź konto, a następnie zaloguj się."
+                }
             }.onFailure { err ->
                 errorMessage = err.message ?: fallbackError
             }

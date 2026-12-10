@@ -19,7 +19,10 @@ val localProps = Properties().apply {
 }
 
 fun localConfigValue(key: String): String =
-    (localProps.getProperty(key) ?: System.getenv(key) ?: "").trim()
+    (localProps.getProperty(key) ?: System.getenv(key) ?: "")
+        .trim()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 android {
     namespace = "com.kaucjomat.go"

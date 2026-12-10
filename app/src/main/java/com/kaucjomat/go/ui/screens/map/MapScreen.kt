@@ -44,6 +44,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +89,11 @@ import com.kaucjomat.go.ui.components.MapLibreMapView
 import com.kaucjomat.go.ui.components.MapSearchAndFilters
 import com.kaucjomat.go.ui.components.ProposeMachineDialog
 import com.kaucjomat.go.ui.components.showLoginPromptSnackbar
+import com.kaucjomat.go.data.repository.SupabaseMachinePhotoRepository
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.util.formatDistanceMeters
 import com.kaucjomat.go.ui.util.openExternalNavigation
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -105,6 +109,7 @@ fun MapScreen(
     onToggleFavorite: (Long) -> Unit = {},
     requestedNavigationMachineId: Long? = null,
     onNavigationRequestConsumed: () -> Unit = {},
+    onLocationResolved: (UserLocation) -> Unit = {},
     onOpenMachineDetails: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -128,9 +133,29 @@ fun MapScreen(
     var searchFocusTrigger by remember { mutableIntStateOf(0) }
     var hadSearchQuery by remember { mutableStateOf(false) }
     var suppressAutoSearchFocus by remember { mutableStateOf(false) }
-    var machines by remember {
-        mutableStateOf(SampleMachines.withDistancesFrom(savedInitialLocation ?: POLAND_CENTER_LOCATION))
+    var areaMachines by remember {
+        mutableStateOf(
+            if (isPreview) SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION) else emptyList(),
+        )
     }
+    var remoteSearchMachines by remember { mutableStateOf<List<Machine>>(emptyList()) }
+    val machines = remember(areaMachines, remoteSearchMachines) {
+        if (remoteSearchMachines.isEmpty()) {
+            areaMachines
+        } else {
+            val areaById = areaMachines.associateBy { it.id }
+            (remoteSearchMachines + areaMachines).distinctBy { it.id }.map { item ->
+                val fromArea = areaById[item.id]
+                if (fromArea != null && item.distanceMeters == null) {
+                    item.copy(distanceMeters = fromArea.distanceMeters)
+                } else {
+                    item
+                }
+            }
+        }
+    }
+    var hasPromptedLocationPermission by rememberSaveable { mutableStateOf(false) }
+    var routeJob by remember { mutableStateOf<Job?>(null) }
     var selectedMachineId by remember { mutableStateOf<Long?>(null) }
     var userSelectedManually by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -173,12 +198,23 @@ fun MapScreen(
     val locationTracker = remember(context) {
         if (isPreview) null else LocationTracker(context)
     }
+    val photoRepository = remember(context) {
+        if (isPreview) null else SupabaseMachinePhotoRepository(context)
+    }
+
+    DisposableEffect(locationTracker) {
+        onDispose {
+            locationTracker?.cancel()
+            routeJob?.cancel()
+        }
+    }
 
     fun startRouteGuidance(target: Machine, mode: TravelMode = travelMode) {
         travelMode = mode
         selectedMachineId = target.id
         userSelectedManually = true
-        scope.launch {
+        routeJob?.cancel()
+        routeJob = scope.launch {
             val route = OsrmRouteRepository.fetchRoute(
                 origin = userLocation,
                 destination = target,
@@ -195,6 +231,7 @@ fun MapScreen(
                 LastLocationStore.saveLocation(context, freshLocation)
                 userLocation = freshLocation
                 areaReferenceLocation = freshLocation
+                onLocationResolved(freshLocation)
                 pannedCameraLocation = null
                 hasGpsFix = true
                 recenterTrigger++
@@ -254,27 +291,15 @@ fun MapScreen(
                 query = trimmed,
                 userLocation = areaReferenceLocation,
             )
-            val mergedMachines = if (remoteHits.isNotEmpty()) {
-                val existingById = machines.associateBy { it.id }
-                val combined = (remoteHits + machines).distinctBy { it.id }.map { item ->
-                    val existing = existingById[item.id]
-                    if (existing != null && item.distanceMeters == null) {
-                        item.copy(distanceMeters = existing.distanceMeters)
-                    } else {
-                        item
-                    }
-                }
-                machines = combined
-                combined
-            } else {
-                machines
-            }
+            remoteSearchMachines = remoteHits
+            val mergedMachines = (remoteHits + areaMachines).distinctBy { it.id }
             if (!suppressAutoSearchFocus) {
                 val matches = filterMachines(mergedMachines, searchQuery, selectedFilter)
                 focusCameraOnSearchResults(matches)
             }
         } else if (trimmed.isEmpty() && hadSearchQuery) {
             hadSearchQuery = false
+            remoteSearchMachines = emptyList()
             userSelectedManually = false
             recenterTrigger++
         }
@@ -285,26 +310,32 @@ fun MapScreen(
             AppRepositories.machineRepository
                 .observeMachines(areaReferenceLocation)
                 .collect { loaded ->
-                    machines = loaded
-                    if (selectedMachineId != null && loaded.none { it.id == selectedMachineId }) {
-                        selectedMachineId = null
-                    }
+                    areaMachines = loaded
                 }
         }
     }
 
-    LaunchedEffect(requestedNavigationMachineId, machines) {
+    LaunchedEffect(requestedNavigationMachineId) {
         val reqId = requestedNavigationMachineId ?: return@LaunchedEffect
-        val target = machines.firstOrNull { it.id == reqId } ?: return@LaunchedEffect
-        startRouteGuidance(target, travelMode)
+        val target = machines.firstOrNull { it.id == reqId }
+            ?: AppRepositories.machineRepository.getMachineById(reqId, userLocation)
         onNavigationRequestConsumed()
+        if (target != null) {
+            if (machines.none { it.id == target.id }) {
+                remoteSearchMachines = (listOf(target) + remoteSearchMachines).distinctBy { it.id }
+            }
+            startRouteGuidance(target, travelMode)
+        } else {
+            snackbarHostState.showSnackbar("Nie znaleziono wybranego kaucjomatu do nawigacji.")
+        }
     }
 
     LaunchedEffect(Unit) {
         if (!isPreview) {
             if (hasPermission) {
                 refreshAndCenterGps(showConfirmation = false)
-            } else {
+            } else if (!hasPromptedLocationPermission) {
+                hasPromptedLocationPermission = true
                 permissionLauncher.launch(LOCATION_PERMISSIONS)
             }
         }
@@ -369,7 +400,10 @@ fun MapScreen(
                             }
                         }
                     },
-                    onStopNavigation = { activeRoute = null },
+                    onStopNavigation = {
+                    routeJob?.cancel()
+                    activeRoute = null
+                },
                 )
             } else {
                 MapSearchAndFilters(
@@ -451,11 +485,11 @@ fun MapScreen(
                             areaReferenceLocation = targetCenter
                             pannedCameraLocation = null
                             val reordered = sortMachinesAroundLocation(
-                                machines = machines,
+                                machines = areaMachines,
                                 latitude = targetCenter.latitude,
                                 longitude = targetCenter.longitude,
                             )
-                            machines = reordered
+                            areaMachines = reordered
                             if (searchQuery.trim().isNotEmpty()) {
                                 val firstInArea = filterMachines(reordered, searchQuery, selectedFilter).firstOrNull()
                                 if (firstInArea != null) {
@@ -583,10 +617,24 @@ fun MapScreen(
                 isSubmitting = isSubmittingProposal,
                 errorMessage = proposalError,
                 onDismiss = { showProposeDialog = false },
-                onSubmit = { storeName, address, lat, lng, openingHours, note, photoUrl ->
+                onSubmit = { storeName, address, lat, lng, openingHours, note, remotePhotoUrl, localPhotoUri ->
+                    if (isSubmittingProposal) return@ProposeMachineDialog
+                    isSubmittingProposal = true
+                    proposalError = null
                     scope.launch {
-                        isSubmittingProposal = true
-                        proposalError = null
+                        val uploadedPhotoUrl = if (localPhotoUri != null && photoRepository != null) {
+                            val uploadResult = photoRepository.uploadProposalPhoto(localPhotoUri)
+                            if (uploadResult.isFailure) {
+                                isSubmittingProposal = false
+                                proposalError = uploadResult.exceptionOrNull()?.message
+                                    ?: "Nie udało się wysłać zdjęcia zgłoszenia."
+                                return@launch
+                            }
+                            uploadResult.getOrNull()
+                        } else {
+                            remotePhotoUrl?.takeIf { it.startsWith("https://") && !it.contains("key=") }
+                        }
+
                         val result = AppRepositories.machineProposalRepository.submitProposal(
                             storeName = storeName,
                             address = address,
@@ -594,7 +642,7 @@ fun MapScreen(
                             longitude = lng,
                             openingHours = openingHours,
                             note = note,
-                            photoUrl = photoUrl,
+                            photoUrl = uploadedPhotoUrl,
                         )
                         isSubmittingProposal = false
                         result.onSuccess {

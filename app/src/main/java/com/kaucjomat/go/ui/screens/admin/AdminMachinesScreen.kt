@@ -111,9 +111,10 @@ fun AdminMachinesScreen(
             errorMessage = formError,
             onDismiss = { showFormDialog = false },
             onSubmit = { input, pickedUri ->
+                if (isSubmitting) return@AdminMachineFormDialog
+                isSubmitting = true
+                formError = null
                 scope.launch {
-                    isSubmitting = true
-                    formError = null
                     val effectiveInput = if (pickedUri != null && SupabaseClientProvider.client == null) {
                         input.copy(photoUrl = pickedUri.toString())
                     } else {
@@ -170,10 +171,14 @@ fun AdminMachinesScreen(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                     onClick = {
+                        if (isSubmitting) return@TextButton
                         val target = pendingDelete
                         machineToDelete = null
+                        isSubmitting = true
                         scope.launch {
-                            AppRepositories.machineRepository.deleteMachine(target.id)
+                            val deleteRes = AppRepositories.machineRepository.deleteMachine(target.id)
+                            isSubmitting = false
+                            deleteRes
                                 .onSuccess {
                                     snackbarHostState.showSnackbar("Usunięto kaucjomat ${target.name}.")
                                 }

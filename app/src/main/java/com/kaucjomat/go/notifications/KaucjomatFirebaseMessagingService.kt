@@ -16,23 +16,24 @@ import com.google.firebase.messaging.RemoteMessage
 import com.kaucjomat.go.MainActivity
 import com.kaucjomat.go.R
 import com.kaucjomat.go.data.repository.AppRepositories
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Serwis odbierający powiadomienia FCM oraz odświeżenia tokenów urządzeń dla sklepu.
  */
 class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        serviceScope.launch {
-            AppRepositories.deviceTokenRepository.registerToken(token)
+        // onNewToken działa już na wątku roboczym FCM — czekamy z limitem czasu,
+        // zanim Android zamknie usługę i wywoła onDestroy().
+        // pushEnabled = null zachowuje aktualną preferencję użytkownika w bazie.
+        runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(4_000L) {
+                AppRepositories.deviceTokenRepository.registerToken(token = token, pushEnabled = null)
+            }
         }
     }
 
@@ -44,16 +45,13 @@ class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
         val body = message.notification?.body
             ?: message.data["body"]
             ?: "Sprawdź status przypisanego automatu w Panelu Sklepu."
-        showAlertNotification(this, title, body)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        serviceScope.cancel()
+        val machineId = message.data["machine_id"]?.toLongOrNull()
+        showAlertNotification(this, title, body, machineId = machineId)
     }
 
     companion object {
         const val ALERT_CHANNEL_ID = "kaucjomat_alerts"
+        const val EXTRA_MACHINE_ID = "extra_machine_id"
         private const val ALERT_CHANNEL_NAME = "Alerty kaucjomatów"
 
         fun showAlertNotification(
@@ -61,6 +59,7 @@ class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
             title: String,
             body: String,
             notificationId: Int = (System.currentTimeMillis() and 0x7FFFFFFF).toInt(),
+            machineId: Long? = null,
         ) {
             ensureAlertChannel(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -73,10 +72,13 @@ class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (machineId != null && machineId > 0L) {
+                    putExtra(EXTRA_MACHINE_ID, machineId)
+                }
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                notificationId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

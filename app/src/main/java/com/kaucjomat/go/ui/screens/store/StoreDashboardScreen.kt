@@ -93,11 +93,12 @@ fun StoreDashboardScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var selectedMachineId by remember(machines) {
+    var selectedMachineId by remember {
         mutableStateOf(machines.firstOrNull()?.id)
     }
     var stats by remember { mutableStateOf<StoreMachineStats?>(null) }
     var alerts by remember { mutableStateOf<List<StoreAlert>>(emptyList()) }
+    var resolvingAlertIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var isLoading by remember { mutableStateOf(false) }
     var isEmptying by remember { mutableStateOf(false) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
@@ -117,6 +118,9 @@ fun StoreDashboardScreen(
     LaunchedEffect(selectedMachine?.id, refreshTick, isPreview) {
         if (isPreview) return@LaunchedEffect
         val targetId = selectedMachine?.id ?: return@LaunchedEffect
+        if (stats?.machineId != targetId) {
+            stats = null
+        }
         isLoading = true
         errorMessage = null
         val result = AppRepositories.storeStatsRepository.loadStoreStats(targetId)
@@ -131,6 +135,7 @@ fun StoreDashboardScreen(
     LaunchedEffect(selectedMachine?.id, isPreview) {
         if (isPreview) return@LaunchedEffect
         val targetId = selectedMachine?.id ?: return@LaunchedEffect
+        alerts = emptyList()
         AppRepositories.storeAlertRepository
             .observeAlerts(targetId)
             .collect { alerts = it }
@@ -168,13 +173,16 @@ fun StoreDashboardScreen(
             }
         },
         onResolveAlert = { alert ->
+            if (resolvingAlertIds.contains(alert.id)) return@StoreDashboardContent
+            resolvingAlertIds = resolvingAlertIds + alert.id
             scope.launch {
-                AppRepositories.storeAlertRepository.resolveAlert(alert.id)
-                    .onFailure { err ->
-                        snackbarHostState.showSnackbar(
-                            err.message ?: "Nie udało się oznaczyć alertu jako rozwiązany.",
-                        )
-                    }
+                val res = AppRepositories.storeAlertRepository.resolveAlert(alert.id)
+                resolvingAlertIds = resolvingAlertIds - alert.id
+                res.onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        err.message ?: "Nie udało się oznaczyć alertu jako rozwiązany.",
+                    )
+                }
             }
         },
         onNavigateBack = onNavigateBack,
@@ -339,7 +347,7 @@ private fun StoreDashboardContent(
                 ) {
                     CircularProgressIndicator()
                 }
-            } else if (!errorMessage.isNullOrBlank() && stats == null) {
+            } else if (!errorMessage.isNullOrBlank()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
@@ -571,7 +579,7 @@ private fun PeakHoursChartCard(stats: StoreMachineStats) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Rozkład zwrotów z bazy `returns_log`",
+                        text = "Rozkład zwrotów z ostatnich 30 dni",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

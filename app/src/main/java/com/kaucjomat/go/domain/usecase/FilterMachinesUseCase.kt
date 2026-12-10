@@ -26,7 +26,9 @@ fun filterMachines(
     return when (filter) {
         MapFilter.ALL -> searched
         MapFilter.WORKING -> searched.filter { it.status == MachineStatus.WORKING }
-        MapFilter.NOT_FULL -> searched.filter { it.fillPct < 80 && it.status != MachineStatus.FAULT }
+        MapFilter.NOT_FULL -> searched.filter {
+            it.fillPct < 80 && it.status != MachineStatus.FAULT && it.status != MachineStatus.FULL
+        }
         MapFilter.NEAREST -> searched
             .filter { (it.distanceMeters ?: Int.MAX_VALUE) <= NEAREST_MAX_METERS }
             .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }

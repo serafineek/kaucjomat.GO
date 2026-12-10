@@ -305,9 +305,13 @@ fun AdminMachineFormDialog(
                     val parsedLng = longitudeText.replace(',', '.').toDoubleOrNull()
                     val parsedCapacity = capacityText.toIntOrNull()
                     val parsedFill = fillPctText.toIntOrNull()
+                    val cleanPhoto = photoUrl.trim().ifBlank { null }
 
-                    if (parsedLat == null || parsedLng == null) {
-                        localError = "Podaj poprawne współrzędne GPS (liczby)."
+                    if (parsedLat == null || parsedLng == null ||
+                        !parsedLat.isFinite() || !parsedLng.isFinite() ||
+                        parsedLat !in -90.0..90.0 || parsedLng !in -180.0..180.0
+                    ) {
+                        localError = "Podaj poprawne współrzędne GPS (-90..90, -180..180)."
                         return@Button
                     }
                     if (parsedCapacity == null || parsedCapacity <= 0) {
@@ -316,6 +320,10 @@ fun AdminMachineFormDialog(
                     }
                     if (parsedFill == null || parsedFill !in 0..100) {
                         localError = "Zapełnienie musi mieścić się w zakresie 0–100%."
+                        return@Button
+                    }
+                    if (cleanPhoto != null && !cleanPhoto.startsWith("https://")) {
+                        localError = "Adres URL zdjęcia musi zaczynać się od https://."
                         return@Button
                     }
 
@@ -333,7 +341,7 @@ fun AdminMachineFormDialog(
                             fillPct = parsedFill,
                             openingHours = openingHours,
                             capacity = parsedCapacity,
-                            photoUrl = photoUrl.trim().ifBlank { null },
+                            photoUrl = cleanPhoto,
                         ),
                         selectedImageUri,
                     )

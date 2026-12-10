@@ -19,19 +19,54 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Repozytorium autoryzacji oparte o Supabase Auth i tabelę profili `public.profiles`
- * (z lokalnym trybem kont testowych przed konfiguracją kluczy Supabase).
+ * Repozytorium autoryzacji oparte o Supabase Auth i tabelę profili `public.profiles`.
+ * Tryb lokalnych kont demo jest ściśle ograniczony wyłącznie do kompilacji `BuildConfig.DEBUG`.
  */
 class SupabaseAuthRepository : AuthRepository {
-    private val _session = MutableStateFlow(AuthSessionStore.loadSession() ?: UserSession())
+    private val _session = MutableStateFlow(
+        if (SupabaseClientProvider.isConfigured) {
+            // Przy skonfigurowanym Supabase nie ufamy bez weryfikacji roli z dysku — czekamy na syncSessionFromBackend()
+            AuthSessionStore.loadSession()?.copy(role = UserRole.USER) ?: UserSession()
+        } else {
+            AuthSessionStore.loadSession() ?: UserSession()
+        },
+    )
     override val session: StateFlow<UserSession> = _session.asStateFlow()
 
     private fun updateAuthenticatedSession(newSession: UserSession): UserSession {
         _session.value = newSession
         if (newSession.isAuthenticated) {
             AuthSessionStore.saveSession(newSession)
+        } else {
+            AuthSessionStore.clearSession()
         }
         return newSession
+    }
+
+    override suspend fun syncSessionFromBackend() {
+        val client = SupabaseClientProvider.client ?: return
+        runCatching {
+            client.auth.awaitInitialization()
+            val user = client.auth.currentUserOrNull()
+            if (user == null) {
+                updateAuthenticatedSession(UserSession())
+                return
+            }
+            val profile = fetchProfile(client, user.id)
+            val resolvedEmail = user.email ?: _session.value.email
+            val resolvedName = profile?.displayName
+                ?: resolvedEmail?.substringBefore("@")
+                ?: "Użytkownik"
+            updateAuthenticatedSession(
+                UserSession(
+                    userId = user.id,
+                    email = resolvedEmail,
+                    displayName = resolvedName,
+                    role = UserRole.fromDbValue(profile?.role),
+                    isAuthenticated = true,
+                ),
+            )
+        }
     }
 
     override suspend fun signIn(email: String, password: String): Result<UserSession> {
@@ -42,6 +77,9 @@ class SupabaseAuthRepository : AuthRepository {
 
         val client = SupabaseClientProvider.client
         if (client == null) {
+            if (!BuildConfig.DEBUG) {
+                return Result.failure(IllegalStateException("Usługa logowania jest tymczasowo niedostępna."))
+            }
             val role = inferLocalDemoRole(cleanEmail)
             val localSession = UserSession(
                 userId = "local-${cleanEmail.hashCode()}",
@@ -85,6 +123,9 @@ class SupabaseAuthRepository : AuthRepository {
 
         val client = SupabaseClientProvider.client
         if (client == null) {
+            if (!BuildConfig.DEBUG) {
+                return Result.failure(IllegalStateException("Logowanie przez Google jest tymczasowo niedostępne."))
+            }
             val cleanEmail = emailHint?.trim()?.takeIf { it.isNotBlank() } ?: "uzytkownik.google@kaucjomat.go"
             val cleanName = displayNameHint?.trim()?.takeIf { it.isNotBlank() }
                 ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
@@ -139,6 +180,9 @@ class SupabaseAuthRepository : AuthRepository {
 
         val client = SupabaseClientProvider.client
         if (client == null) {
+            if (!BuildConfig.DEBUG) {
+                return Result.failure(IllegalStateException("Rejestracja jest tymczasowo niedostępna."))
+            }
             val localSession = UserSession(
                 userId = "local-${cleanEmail.hashCode()}",
                 email = cleanEmail,
@@ -171,8 +215,12 @@ class SupabaseAuthRepository : AuthRepository {
 
     override suspend fun signOut(): Result<Unit> {
         val client = SupabaseClientProvider.client
-        return runCatching {
-            client?.auth?.signOut()
+        return try {
+            // Odepnij token FCM z bazy zanim unieważnimy sesję JWT
+            runCatching { AppRepositories.deviceTokenRepository.unregisterCurrentToken() }
+            val remoteResult = runCatching { client?.auth?.signOut() }
+            remoteResult.map { Unit }
+        } finally {
             _session.value = UserSession()
             AuthSessionStore.clearSession()
         }
@@ -182,6 +230,7 @@ class SupabaseAuthRepository : AuthRepository {
         val client = SupabaseClientProvider.client
         return runCatching {
             if (client != null) {
+                runCatching { AppRepositories.deviceTokenRepository.unregisterCurrentToken() }
                 client.postgrest.rpc("delete_own_account")
                 runCatching { client.auth.signOut() }
             }
@@ -191,7 +240,7 @@ class SupabaseAuthRepository : AuthRepository {
     }
 
     override fun switchDemoRole(role: UserRole) {
-        if (SupabaseClientProvider.isConfigured && !BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG) return
         val current = _session.value
         val fallbackName = when (role) {
             UserRole.USER -> "Demo Użytkownik"

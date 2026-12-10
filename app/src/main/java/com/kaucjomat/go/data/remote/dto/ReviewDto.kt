@@ -26,6 +26,7 @@ data class ReviewDto(
 @Serializable
 data class NewReviewRequest(
     @SerialName("machine_id") val machineId: Long,
+    @SerialName("user_id") val userId: String,
     @SerialName("author_name") val authorName: String,
     val rating: Int,
     val comment: String,

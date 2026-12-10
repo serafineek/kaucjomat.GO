@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -26,10 +28,12 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -62,6 +66,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.data.remote.OsrmRouteRepository
@@ -170,6 +175,9 @@ fun MapScreen(
     var showAuthDialog by remember { mutableStateOf(false) }
     var isSubmittingProposal by remember { mutableStateOf(false) }
     var proposalError by remember { mutableStateOf<String?>(null) }
+    var communityNoticeDismissed by remember(context, isPreview) {
+        mutableStateOf(if (isPreview) true else AppCompliancePrefs.isCommunityNoticeDismissed(context))
+    }
 
     val session by if (isPreview) {
         remember { mutableStateOf(UserSession()) }
@@ -593,6 +601,22 @@ fun MapScreen(
         }
 
         AnimatedVisibility(
+            visible = !communityNoticeDismissed && selectedMachine == null && activeRoute == null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 84.dp, bottom = 16.dp),
+        ) {
+            CommunityIntegrityBubble(
+                onDismiss = {
+                    communityNoticeDismissed = true
+                    AppCompliancePrefs.dismissCommunityNotice(context)
+                },
+            )
+        }
+
+        AnimatedVisibility(
             visible = selectedMachine != null && activeRoute == null,
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
@@ -688,6 +712,78 @@ fun MapScreen(
                     end = 16.dp,
                 ),
         )
+    }
+}
+
+@Composable
+private fun CommunityIntegrityBubble(
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Groups,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(16.dp),
+                    )
+                }
+                Text(
+                    text = "Aplikacja działa dzięki społeczności",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = "Stan zapełnienia i dostępność kaucjomatów opierają się na aktywności społeczności. Poprawność mapy zależy w dużym stopniu od Twojej rzetelności i uczciwego korzystania z aplikacji.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(999.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 6.dp,
+                    ),
+                ) {
+                    Text(
+                        text = "Rozumiem",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -13,7 +13,8 @@ import io.github.jan.supabase.storage.Storage
  */
 object SupabaseClientProvider {
     val isConfigured: Boolean
-        get() = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
+        get() = BuildConfig.SUPABASE_URL.trim().startsWith("https://") &&
+            BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
 
     val client: SupabaseClient? by lazy {
         if (!isConfigured) {

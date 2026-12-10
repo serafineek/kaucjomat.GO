@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.Machine
@@ -147,13 +148,19 @@ fun MachineDetailsScreen(
     var isSubmittingUgcReport by remember { mutableStateOf(false) }
     var reviewsRefreshTick by remember { mutableIntStateOf(0) }
     var reviews by remember(machine.id) { mutableStateOf<List<MachineReview>>(emptyList()) }
+    var hiddenReviewIds by remember(context, isPreview) {
+        mutableStateOf(if (isPreview) emptySet() else AppCompliancePrefs.getHiddenReviewIds(context))
+    }
+    val visibleReviews = remember(reviews, hiddenReviewIds) {
+        reviews.filterNot { hiddenReviewIds.contains(it.id) }
+    }
     var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
     val displayedMachine = remember(machine, localPhotoUrl) {
         machine.copy(photoUrl = localPhotoUrl)
     }
     val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
-    val averageRating = remember(reviews, machine.ratingAvg) {
-        if (reviews.isNotEmpty()) reviews.map { it.rating }.average() else machine.ratingAvg
+    val averageRating = remember(visibleReviews, machine.ratingAvg) {
+        if (visibleReviews.isNotEmpty()) visibleReviews.map { it.rating }.average() else machine.ratingAvg
     }
 
     LaunchedEffect(machine.id, reviewsRefreshTick, isPreview) {
@@ -285,7 +292,7 @@ fun MachineDetailsScreen(
 
             ReviewsSection(
                 averageRating = averageRating,
-                reviews = reviews,
+                reviews = visibleReviews,
                 onAddReviewClick = {
                     if (!session.isAuthenticated) {
                         scope.launch {
@@ -463,8 +470,16 @@ fun MachineDetailsScreen(
                     )
                     isSubmittingUgcReport = false
                     result.onSuccess {
+                        if (targetType == UgcTargetType.REVIEW && reviewId != null) {
+                            hiddenReviewIds = AppCompliancePrefs.hideReview(context, reviewId)
+                        }
                         ugcReportTarget = null
-                        snackbarHostState.showSnackbar("Dziękujemy! Zgłoszenie zostało przekazane do moderacji.")
+                        val confirmMsg = if (targetType == UgcTargetType.REVIEW) {
+                            "Dziękujemy! Opinia została ukryta i przekazana do moderacji."
+                        } else {
+                            "Dziękujemy! Zgłoszenie zostało przekazane do moderacji."
+                        }
+                        snackbarHostState.showSnackbar(confirmMsg)
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zgłoszenia moderacyjnego.")
                     }

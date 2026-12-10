@@ -2,17 +2,20 @@ package com.kaucjomat.go.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -41,10 +44,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.kaucjomat.go.BuildConfig
 import com.kaucjomat.go.data.remote.GoogleSignInHelper
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserSession
+import com.kaucjomat.go.ui.util.LegalLinks
 import kotlinx.coroutines.launch
 
 /**
@@ -113,10 +119,11 @@ fun ConnectedAuthDialog(
         }
     }
 
+    val effectiveShowGoogle = showGoogleOption && (GoogleSignInHelper.isConfigured || BuildConfig.DEBUG)
     AuthDialog(
         isSubmitting = isSubmitting,
         errorMessage = errorMessage,
-        showGoogleOption = showGoogleOption,
+        showGoogleOption = effectiveShowGoogle,
         onDismiss = onDismiss,
         onSignIn = { email, password ->
             submitAuth("Błąd logowania") {
@@ -153,6 +160,8 @@ fun AuthDialog(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
+    var acceptedLegal by remember { mutableStateOf(false) }
+    var localConsentError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -196,15 +205,23 @@ fun AuthDialog(
 
                 EmailAuthFormSection(
                     isRegisterMode = isRegisterMode,
-                    onModeChange = { isRegisterMode = it },
+                    onModeChange = {
+                        isRegisterMode = it
+                        localConsentError = null
+                    },
                     displayName = displayName,
                     onDisplayNameChange = { displayName = it },
                     email = email,
                     onEmailChange = { email = it },
                     password = password,
                     onPasswordChange = { password = it },
+                    acceptedLegal = acceptedLegal,
+                    onAcceptedLegalChange = {
+                        acceptedLegal = it
+                        if (it) localConsentError = null
+                    },
                     isSubmitting = isSubmitting,
-                    errorMessage = errorMessage,
+                    errorMessage = localConsentError ?: errorMessage,
                 )
             }
         },
@@ -212,8 +229,14 @@ fun AuthDialog(
             Button(
                 onClick = {
                     if (isRegisterMode) {
+                        if (!acceptedLegal) {
+                            localConsentError = "Zaakceptuj Regulamin i Politykę prywatności, aby założyć konto."
+                            return@Button
+                        }
+                        localConsentError = null
                         onSignUp(email, password, displayName)
                     } else {
+                        localConsentError = null
                         onSignIn(email, password)
                     }
                 },
@@ -260,7 +283,10 @@ fun EmailAuthFormSection(
     isSubmitting: Boolean,
     errorMessage: String?,
     modifier: Modifier = Modifier,
+    acceptedLegal: Boolean = true,
+    onAcceptedLegalChange: ((Boolean) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -319,6 +345,48 @@ fun EmailAuthFormSection(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (isRegisterMode && onAcceptedLegalChange != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = acceptedLegal,
+                    onCheckedChange = onAcceptedLegalChange,
+                    enabled = !isSubmitting,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Akceptuję zasady korzystania z aplikacji:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Regulamin",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable(enabled = !isSubmitting) {
+                                LegalLinks.openUrl(context, LegalLinks.TERMS_OF_SERVICE_URL)
+                            },
+                        )
+                        Text(
+                            text = "Polityka prywatności",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable(enabled = !isSubmitting) {
+                                LegalLinks.openUrl(context, LegalLinks.PRIVACY_POLICY_URL)
+                            },
+                        )
+                    }
+                }
+            }
+        }
 
         if (!errorMessage.isNullOrBlank()) {
             Text(

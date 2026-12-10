@@ -1,7 +1,5 @@
 package com.kaucjomat.go.ui.screens.profile
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +25,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -79,6 +78,7 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import com.kaucjomat.go.ui.util.LegalLinks
 import kotlinx.coroutines.launch
 
 /**
@@ -106,6 +106,7 @@ fun ProfileScreen(
 
     var showAuthDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showLegalDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     var demoModeUnlocked by rememberSaveable { mutableStateOf(false) }
@@ -427,6 +428,15 @@ fun ProfileScreen(
                 onClick = { showPrivacyDialog = true },
             )
 
+            RoleShortcutCard(
+                title = "Regulamin i licencje (OpenStreetMap)",
+                subtitle = "Zasady społeczności, zastrzeżenia oraz licencja ODbL",
+                icon = Icons.Outlined.Description,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = { showLegalDialog = true },
+            )
+
             Text(
                 text = "Kaucjomat.GO • Wersja ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelSmall,
@@ -448,12 +458,12 @@ fun ProfileScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Polityka prywatności i zasady") },
+            title = { Text("Polityka prywatności (RODO)") },
             text = {
                 Text(
                     text = "Kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
-                        "Aparat lub galeria są używane tylko przy ręcznym dodaniu zdjęcia kaucjomatu. Opinie i zdjęcia podlegają moderacji — każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
-                        "W każdej chwili możesz trwale usunąć swoje konto oraz powiązane dane w ekranie Profil (przycisk „Usuń konto trwale”; opublikowane opinie są wówczas anonimizowane).",
+                        "Aplikacja nie wyświetla reklam i nie używa identyfikatora reklamowego (AD_ID). Opinie i zdjęcia podlegają moderacji — każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
+                        "W każdej chwili możesz trwale usunąć swoje konto w zakładce Profil („Usuń konto trwale”; opublikowane opinie są wówczas anonimizowane). Przysługuje Ci również prawo skargi do Prezesa UODO.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -466,13 +476,40 @@ fun ProfileScreen(
                 TextButton(
                     onClick = {
                         showPrivacyDialog = false
-                        val url = "https://serafineek.github.io/kaucjomat.GO/privacy-policy.html"
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
+                        LegalLinks.openUrl(context, LegalLinks.PRIVACY_POLICY_URL)
                     },
                 ) {
                     Text("Pełna polityka online")
+                }
+            },
+        )
+    }
+
+    if (showLegalDialog) {
+        AlertDialog(
+            onDismissRequest = { showLegalDialog = false },
+            title = { Text("Regulamin i licencje") },
+            text = {
+                Text(
+                    text = "Kaucjomat.GO jest niezależną aplikacją społecznościową — nie jest oficjalnie powiązana z żadną siecią handlową (Biedronka, Lidl, Kaufland, Auchan itp.).\n\n" +
+                        "Stan zapełnienia oraz sprawność automatów mają charakter szacunkowy i opierają się na rzetelnych zgłoszeniach społeczności.\n\n" +
+                        "Dane mapowe i trasy: © OpenStreetMap contributors (licencja ODbL), OpenFreeMap, MapLibre oraz OSRM.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLegalDialog = false }) {
+                    Text("Zamknij")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLegalDialog = false
+                        LegalLinks.openUrl(context, LegalLinks.TERMS_OF_SERVICE_URL)
+                    },
+                ) {
+                    Text("Pełny regulamin")
                 }
             },
         )

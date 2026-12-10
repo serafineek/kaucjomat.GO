@@ -101,7 +101,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaucjomat.go.BuildConfig
 import com.kaucjomat.go.R
+import com.kaucjomat.go.data.remote.GoogleSignInHelper
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.ui.components.EmailAuthFormSection
 import com.kaucjomat.go.ui.components.GoogleBadgeIcon
@@ -206,6 +208,7 @@ fun StartupWelcomeScreen(
     var email by rememberSaveable { mutableStateOf("") }
     // Hasło trzymane wyłącznie w pamięci RAM (nigdy w savedInstanceState Bundle!)
     var password by remember { mutableStateOf("") }
+    var acceptedLegal by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
@@ -707,6 +710,7 @@ fun StartupWelcomeScreen(
                             WelcomeChoiceSection(
                                 isDarkTheme = isDarkTheme,
                                 instantMode = instantMode,
+                                showGoogleOption = GoogleSignInHelper.isConfigured || BuildConfig.DEBUG,
                                 isSubmitting = isSubmitting,
                                 errorMessage = authError,
                                 onGoogleSignIn = {
@@ -761,6 +765,13 @@ fun StartupWelcomeScreen(
                                 onEmailChange = { email = it },
                                 password = password,
                                 onPasswordChange = { password = it },
+                                acceptedLegal = acceptedLegal,
+                                onAcceptedLegalChange = {
+                                    acceptedLegal = it
+                                    if (it && authError?.contains("Regulamin") == true) {
+                                        authError = null
+                                    }
+                                },
                                 isSubmitting = isSubmitting,
                                 errorMessage = authError,
                                 onBack = {
@@ -769,6 +780,10 @@ fun StartupWelcomeScreen(
                                 },
                                 onSubmit = {
                                     if (isPreview) return@WelcomeEmailFormSection
+                                    if (isRegisterMode && !acceptedLegal) {
+                                        authError = "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto."
+                                        return@WelcomeEmailFormSection
+                                    }
                                     isSubmitting = true
                                     authError = null
                                     scope.launch {
@@ -1527,6 +1542,7 @@ private fun StaggeredRevealItem(
 private fun WelcomeChoiceSection(
     isDarkTheme: Boolean,
     instantMode: Boolean,
+    showGoogleOption: Boolean,
     isSubmitting: Boolean,
     errorMessage: String?,
     onGoogleSignIn: () -> Unit,
@@ -1576,62 +1592,64 @@ private fun WelcomeChoiceSection(
 
         Spacer(modifier = Modifier.height(22.dp))
 
-        StaggeredRevealItem(delayMillis = 70, instantMode = instantMode) {
-            Button(
-                onClick = onGoogleSignIn,
-                enabled = !isSubmitting,
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Łączenie z Google...",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else {
-                    GoogleBadgeIcon(modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Kontynuuj przez Google",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+        if (showGoogleOption) {
+            StaggeredRevealItem(delayMillis = 70, instantMode = instantMode) {
+                Button(
+                    onClick = onGoogleSignIn,
+                    enabled = !isSubmitting,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Łączenie z Google...",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    } else {
+                        GoogleBadgeIcon(modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Kontynuuj przez Google",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        StaggeredRevealItem(delayMillis = 125, instantMode = instantMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                HorizontalDivider(modifier = Modifier.weight(1f))
-                Text(
-                    text = "lub tradycyjnie",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider(modifier = Modifier.weight(1f))
+            StaggeredRevealItem(delayMillis = 125, instantMode = instantMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "lub tradycyjnie",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         StaggeredRevealItem(delayMillis = 175, instantMode = instantMode) {
             Column(
@@ -1722,6 +1740,8 @@ private fun WelcomeEmailFormSection(
     onEmailChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
+    acceptedLegal: Boolean,
+    onAcceptedLegalChange: (Boolean) -> Unit,
     isSubmitting: Boolean,
     errorMessage: String?,
     onBack: () -> Unit,
@@ -1771,6 +1791,8 @@ private fun WelcomeEmailFormSection(
                 onEmailChange = onEmailChange,
                 password = password,
                 onPasswordChange = onPasswordChange,
+                acceptedLegal = acceptedLegal,
+                onAcceptedLegalChange = onAcceptedLegalChange,
                 isSubmitting = isSubmitting,
                 errorMessage = errorMessage,
             )

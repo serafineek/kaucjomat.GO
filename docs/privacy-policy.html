@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polityka prywatności — Kaucjomat.GO</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+      line-height: 1.65;
+      background: #f6fbf3;
+      color: #181d18;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #101511; color: #e1e4dd; }
+      .card { background: #1c211c; border-color: #2f3a30; }
+      a { color: #88d89d; }
+    }
+    h1 { color: #1b6d3d; margin-bottom: 4px; }
+    h2 { margin-top: 28px; color: #1b6d3d; font-size: 1.15rem; }
+    @media (prefers-color-scheme: dark) { h1, h2 { color: #88d89d; } }
+    .meta { color: #526353; font-size: 0.92rem; margin-bottom: 24px; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #d5e8d4;
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-top: 16px;
+    }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Polityka prywatności — Kaucjomat.GO</h1>
+  <p class="meta">Data obowiązywania: 10 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
+
+  <h2>1. Administrator danych</h2>
+  <p>Administratorem aplikacji mobilnej <strong>Kaucjomat.GO</strong> jest twórca projektu Kaucjomat.GO. Kontakt w sprawach RODO, moderacji treści i ochrony prywatności odbywa się za pośrednictwem adresu e-mail dewelopera opublikowanego na karcie aplikacji w Google Play.</p>
+
+  <h2>2. Zakres i cel przetwarzania danych</h2>
+  <ul>
+    <li><strong>Lokalizacja urządzenia (GPS — przybliżona i dokładna):</strong> używana wyłącznie na pierwszym planie (gdy aplikacja jest otwarta) do wycentrowania mapy, wskazania najbliższych kaucjomatów oraz wyznaczenia trasy. Aplikacja nie zbiera lokalizacji w tle i nie sprzedaje danych lokalizacyjnych.</li>
+    <li><strong>Dane konta (Supabase Auth / Google Sign-In):</strong> adres e-mail, nazwa wyświetlana i rola konta (<code>uzytkownik</code>, <code>sklep</code>, <code>admin</code>) — przetwarzane wyłącznie przy dobrowolnej rejestracji. Mapę można przeglądać bez logowania.</li>
+    <li><strong>Treści dodawane przez użytkowników (UGC):</strong> opinie, oceny, zgłoszenia przepełnienia/awarii, szacowane zwroty opakowań, propozycje nowych punktów, wnioski sklepów (nazwa firmy, NIP) oraz dobrowolnie przesłane zdjęcia automatów.</li>
+    <li><strong>Tokeny powiadomień PUSH (Firebase Cloud Messaging):</strong> wykorzystywane opcjonalnie do informowania kont sklepów o przepełnieniu przypisanego automatu (token jest odpinany przy wylogowaniu).</li>
+  </ul>
+
+  <h2>3. Podmioty trzecie</h2>
+  <p>Dane przetwarzane są z użyciem szyfrowanego połączenia HTTPS/TLS w infrastrukturze <strong>Supabase</strong> (baza danych, autoryzacja i pamięć zdjęć), <strong>Google / Firebase</strong> (opcjonalne logowanie i powiadomienia PUSH) oraz otwartych usług mapowych <strong>OpenFreeMap / OpenStreetMap</strong> i <strong>OSRM</strong>.</p>
+
+  <h2>4. Zasady społeczności i moderacja treści (UGC)</h2>
+  <p>Zabrania się publikowania treści obraźliwych, wulgarnych, spamu oraz wizerunków osób trzecich bez ich zgody. Każda opinia i zdjęcie w aplikacji zawiera przycisk zgłaszania (ikona flagi), umożliwiający szybkie przekazanie treści do moderacji administratora.</p>
+
+  <div class="card">
+    <h2 style="margin-top:0;">5. Usuwanie konta i prawa użytkownika (RODO / Google Play)</h2>
+    <p>Możesz trwale usunąć konto w każdej chwili bezpośrednio w aplikacji: <strong>Profil → Usuń konto trwale</strong>. Operacja usuwa konto z <code>auth.users</code>, profil, tokeny FCM, wnioski sklepowe i oczekujące zgłoszenia oraz anonimizuje opublikowane opinie (<em>„Usunięty użytkownik”</em>).</p>
+    <p>Szczegółowa instrukcja usunięcia konta (także po odinstalowaniu aplikacji) znajduje się na stronie: <a href="account-deletion.html">Usuwanie konta Kaucjomat.GO</a>.</p>
+  </div>
+</body>
+</html>

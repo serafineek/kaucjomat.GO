@@ -2,6 +2,7 @@ package com.kaucjomat.go.data.repository
 
 import android.content.Context
 import com.kaucjomat.go.domain.repository.AuthRepository
+import com.kaucjomat.go.domain.repository.ContentReportRepository
 import com.kaucjomat.go.domain.repository.DeviceTokenRepository
 import com.kaucjomat.go.domain.repository.MachinePhotoRepository
 import com.kaucjomat.go.domain.repository.MachineProposalRepository
@@ -35,6 +36,10 @@ object AppRepositories {
 
     val reportRepository: ReportRepository by lazy {
         SupabaseReportRepository()
+    }
+
+    val contentReportRepository: ContentReportRepository by lazy {
+        SupabaseContentReportRepository()
     }
 
     val reviewRepository: ReviewRepository by lazy {

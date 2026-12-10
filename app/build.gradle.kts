@@ -85,6 +85,26 @@ android {
         compose = true
         buildConfig = true
     }
+
+    packaging {
+        jniLibs {
+            // Wymagane dla wyrównania bibliotek natywnych (.so, np. MapLibre) do stron 16 KB (Google Play / Android 15+)
+            useLegacyPackaging = false
+        }
+    }
+}
+
+// Blokada zbudowania paczki release bez skonfigurowanych kluczy produkcyjnych Supabase
+tasks.configureEach {
+    if ((name == "assembleRelease" || name == "bundleRelease") &&
+        (localConfigValue("SUPABASE_URL").isBlank() || localConfigValue("SUPABASE_ANON_KEY").isBlank())
+    ) {
+        doFirst {
+            throw org.gradle.api.GradleException(
+                "Zatrzymano build release: ustaw SUPABASE_URL i SUPABASE_ANON_KEY w local.properties lub zmiennych środowiskowych przed publikacją w Google Play.",
+            )
+        }
+    }
 }
 
 dependencies {

@@ -1,5 +1,7 @@
 package com.kaucjomat.go.ui.screens.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -65,8 +67,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.BuildConfig
@@ -91,6 +95,7 @@ fun ProfileScreen(
     onOpenAdminRequests: () -> Unit = {},
     onOpenAdminMachines: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
     val scope = rememberCoroutineScope()
     val session by if (isPreview) {
@@ -415,11 +420,21 @@ fun ProfileScreen(
 
             RoleShortcutCard(
                 title = "Polityka prywatności i dane (RODO)",
-                subtitle = "Informacje o lokalizacji, zdjęciach oraz usuwaniu konta",
+                subtitle = "Lokalizacja, moderacja treści oraz usuwanie konta",
                 icon = Icons.Outlined.PrivacyTip,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = { showPrivacyDialog = true },
+            )
+
+            Text(
+                text = "Kaucjomat.GO • Wersja ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 12.dp),
             )
         }
     }
@@ -433,18 +448,31 @@ fun ProfileScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Polityka prywatności") },
+            title = { Text("Polityka prywatności i zasady") },
             text = {
                 Text(
-                    text = "kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
-                        "Aparat lub galeria są używane tylko przy ręcznym dodaniu zdjęcia kaucjomatu. Mapy i wyznaczanie tras korzystają z otwartych usług OpenStreetMap / OpenFreeMap i OSRM.\n\n" +
-                        "W każdej chwili możesz trwale usunąć swoje konto oraz powiązane dane w ekranie Profil (przycisk „Usuń konto trwale”).",
+                    text = "Kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
+                        "Aparat lub galeria są używane tylko przy ręcznym dodaniu zdjęcia kaucjomatu. Opinie i zdjęcia podlegają moderacji — każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
+                        "W każdej chwili możesz trwale usunąć swoje konto oraz powiązane dane w ekranie Profil (przycisk „Usuń konto trwale”; opublikowane opinie są wówczas anonimizowane).",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) {
                     Text("Rozumiem")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPrivacyDialog = false
+                        val url = "https://serafineek.github.io/kaucjomat.GO/privacy-policy.html"
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    },
+                ) {
+                    Text("Pełna polityka online")
                 }
             },
         )

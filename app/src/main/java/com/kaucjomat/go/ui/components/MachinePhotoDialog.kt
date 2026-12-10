@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ fun MachinePhotoDialog(
     machine: Machine,
     onDismiss: () -> Unit,
     onUploadPhotoClick: (() -> Unit)? = null,
+    onReportPhotoClick: (() -> Unit)? = null,
     isUploading: Boolean = false,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
@@ -95,6 +97,15 @@ fun MachinePhotoDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (onReportPhotoClick != null && !resolvedPhotoUrl.isNullOrBlank()) {
+                        IconButton(onClick = onReportPhotoClick) {
+                            Icon(
+                                imageVector = Icons.Outlined.Flag,
+                                contentDescription = "Zgłoś nieodpowiednie zdjęcie",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(

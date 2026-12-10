@@ -1,26 +1,32 @@
-# Checklista wydania Google Play — kaucjomat.GO
+# Checklista wydania Google Play — Kaucjomat.GO
 
-## Co jest już skonfigurowane w kodzie
-- Adaptacyjne ikony wektorowe aplikacji (`ic_launcher`, `ic_launcher_round`).
-- Splash Screen API (`androidx.core:core-splashscreen` + `Theme.KaucjomatGo.Splash`).
-- Konfiguracja `release` z włączonym R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) oraz regułami w `app/proguard-rules.pro`.
-- Obsługa podpisu produkcyjnego przez plik `keystore.properties` (wzór: `keystore.properties.example`).
-- Szkic dokumentu `PRIVACY_POLICY.md` do opublikowania pod publicznym adresem URL.
+## Co jest już gotowe w kodzie i bazie
+- **Bezpieczeństwo backendu (Supabase):** migracje `0013_security_hardening.sql` (ochrona roli `admin`, limity anty-spamowe, blokada wycieku tokenów FCM, limity bucketu Storage 2 MB + MIME) i `0014_ugc_content_reports.sql` (moderacja UGC).
+- **Edge Functions:** `notify-store-overflow` (wymaga `x-webhook-secret`) i `resolve-place-photo` (klucz Google Places wyłącznie po stronie serwera).
+- **Zgodność z polityką UGC Google Play:** zgłaszanie opinii i zdjęć (ikona flagi → `ReportContentDialog` → `report_ugc_content`).
+- **Zgodność z Android 15+ i 16 KB:** `useLegacyPackaging = false` dla bibliotek natywnych (MapLibre), `usesCleartextTraffic = false` + `network_security_config.xml`, R8/ProGuard i blokada `bundleRelease` bez kluczy Supabase.
+- **Ikony i branding:** adaptacyjne ikony z warstwą `<monochrome>` (Android 13+), spójna nazwa `Kaucjomat.GO`, natychmiastowy start animacji bez podwójnego splash screena.
+- **Polityka prywatności i usuwanie konta:** `docs/privacy-policy.html`, `docs/account-deletion.html` (gotowe pod GitHub Pages) oraz usuwanie konta w aplikacji (`Profil → Usuń konto trwale`).
 
-## Kroki do wykonania ręcznie przed wrzuceniem paczki `.aab`
-1. **Wygeneruj prywatny klucz podpisujący (`release-keystore.jks`)**:
+## Kroki do wykonania przed wrzuceniem `.aab` do Google Play Console
+1. **Włącz GitHub Pages dla polityki prywatności i usuwania konta (2 kliknięcia):**
+   - Na GitHubie wejdź w **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs`**.
+   - Uzyskasz dwa publiczne adresy HTTPS do wklejenia w Google Play Console:
+     - Polityka prywatności: `https://serafineek.github.io/kaucjomat.GO/privacy-policy.html`
+     - Usuwanie konta (Data Safety): `https://serafineek.github.io/kaucjomat.GO/account-deletion.html`
+2. **Wdróż backend Supabase:**
+   - Uruchom migracje `0013_security_hardening.sql` oraz `0014_ugc_content_reports.sql`.
+   - Ustaw w Supabase Secrets `OVERFLOW_WEBHOOK_SECRET` i `GOOGLE_PLACES_API_KEY`, wdróż `notify-store-overflow` i `resolve-place-photo` oraz podepnij Database Webhook na `INSERT` w `public.alerts` z nagłówkiem `x-webhook-secret`.
+3. **Wygeneruj klucz podpisujący (`release-keystore.jks`) i uzupełnij `keystore.properties`:**
    ```powershell
    keytool -genkey -v -keystore release-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kaucjomat-release
    ```
-   (albo w Android Studio: *Build -> Generate Signed Bundle / APK -> Create new...*).
-2. **Skonfiguruj `keystore.properties`**: skopiuj `keystore.properties.example` jako `keystore.properties` i uzupełnij hasła oraz ścieżkę do pliku `.jks`.
-3. **Zbuduj paczkę `.aab` do Sklepu Play**:
+4. **Zbuduj paczkę `.aab` (z uzupełnionym `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID` w `local.properties`):**
    ```powershell
    .\gradlew.bat bundleRelease
    ```
-   Wynikowy plik znajdziesz w `app/build/outputs/bundle/release/app-release.aab`.
-4. **Google Play Console**:
-   - Utwórz aplikację, wgraj `app-release.aab` na ścieżkę testów wewnętrznych (*Internal testing*).
-   - Opublikuj `PRIVACY_POLICY.md` (np. przez GitHub Pages) i wklej URL w sekcji *App content -> Privacy policy*.
-   - Wypełnij formularz *Data safety* (lokalizacja przybliżona/dokładna, e-mail konta, zdjęcia automatów, token powiadomień).
-   - Dodaj zrzuty ekranu (min. 2 formaty telefonu) z `docs/screenshots/`.
+   Plik wynikowy: `app/build/outputs/bundle/release/app-release.aab`. Zweryfikuj w *Android Studio → Build → Analyze APK*, że `libmaplibre.so` ma wyrównanie **16 KB**, oraz przetestuj podpisany build `release` na fizycznym telefonie.
+5. **Konfiguracja Google Play Console & SHA-1:**
+   - Wgraj `.aab` do *Testów wewnętrznych / zamkniętych*.
+   - **WAŻNE dla logowania Google:** skopiuj **SHA-1 certyfikatu podpisywania aplikacji przez Google Play** (*Play Console → Konfiguracja → Podpisywanie aplikacji*) i dodaj go w **Google Cloud Console (OAuth Android)** oraz **Firebase Console**.
+   - Wypełnij formularze *Data safety* (lokalizacja przybliżona/dokładna, e-mail, zdjęcia, token FCM), *App access* (podaj konto testowe dla recenzenta Google, jeśli sprawdza funkcje po zalogowaniu!) i *Content rating*.

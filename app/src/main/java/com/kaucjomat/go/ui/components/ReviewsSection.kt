@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -36,6 +40,7 @@ fun ReviewsSection(
     averageRating: Double,
     reviews: List<MachineReview>,
     onAddReviewClick: () -> Unit,
+    onReportReviewClick: ((MachineReview) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -95,7 +100,10 @@ fun ReviewsSection(
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     reviews.forEachIndexed { index, review ->
-                        ReviewListItem(review = review)
+                        ReviewListItem(
+                            review = review,
+                            onReportClick = onReportReviewClick?.let { handler -> { handler(review) } },
+                        )
                         if (index < reviews.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -107,7 +115,10 @@ fun ReviewsSection(
 }
 
 @Composable
-private fun ReviewListItem(review: MachineReview) {
+private fun ReviewListItem(
+    review: MachineReview,
+    onReportClick: (() -> Unit)? = null,
+) {
     val initials = review.authorName
         .split(" ")
         .mapNotNull { it.firstOrNull()?.uppercaseChar() }
@@ -169,10 +180,29 @@ private fun ReviewListItem(review: MachineReview) {
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Text(
-            text = review.createdAtLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = review.createdAtLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onReportClick != null) {
+                IconButton(
+                    onClick = onReportClick,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Flag,
+                        contentDescription = "Zgłoś opinię do moderacji",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }

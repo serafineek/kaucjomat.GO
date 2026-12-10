@@ -86,11 +86,13 @@ import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
+import com.kaucjomat.go.domain.repository.UgcTargetType
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
+import com.kaucjomat.go.ui.components.ReportContentDialog
 import com.kaucjomat.go.ui.components.ReportMachineDialog
 import com.kaucjomat.go.ui.components.ReturnPackagesDialog
 import com.kaucjomat.go.ui.components.ReviewsSection
@@ -141,6 +143,8 @@ fun MachineDetailsScreen(
     var showAddReviewDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var isSubmittingReview by remember { mutableStateOf(false) }
+    var ugcReportTarget by remember { mutableStateOf<Pair<UgcTargetType, Long?>?>(null) }
+    var isSubmittingUgcReport by remember { mutableStateOf(false) }
     var reviewsRefreshTick by remember { mutableIntStateOf(0) }
     var reviews by remember(machine.id) { mutableStateOf<List<MachineReview>>(emptyList()) }
     var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
@@ -295,6 +299,19 @@ fun MachineDetailsScreen(
                         showAddReviewDialog = true
                     }
                 },
+                onReportReviewClick = { review ->
+                    if (!session.isAuthenticated) {
+                        scope.launch {
+                            showLoginPromptSnackbar(
+                                snackbarHostState = snackbarHostState,
+                                message = "Zaloguj się, aby zgłosić nieodpowiednią opinię.",
+                                onOpenLogin = { showAuthDialog = true },
+                            )
+                        }
+                    } else {
+                        ugcReportTarget = UgcTargetType.REVIEW to review.id
+                    }
+                },
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -410,7 +427,49 @@ fun MachineDetailsScreen(
                     showAuthDialog = true
                 }
             },
+            onReportPhotoClick = {
+                showPhotoDialog = false
+                if (!session.isAuthenticated) {
+                    scope.launch {
+                        showLoginPromptSnackbar(
+                            snackbarHostState = snackbarHostState,
+                            message = "Zaloguj się, aby zgłosić nieodpowiednie zdjęcie.",
+                            onOpenLogin = { showAuthDialog = true },
+                        )
+                    }
+                } else {
+                    ugcReportTarget = UgcTargetType.PHOTO to null
+                }
+            },
             isUploading = isUploadingPhoto,
+        )
+    }
+
+    ugcReportTarget?.let { (targetType, reviewId) ->
+        ReportContentDialog(
+            targetType = targetType,
+            isSubmitting = isSubmittingUgcReport,
+            onDismiss = { ugcReportTarget = null },
+            onSubmit = { reason, details ->
+                if (isSubmittingUgcReport) return@ReportContentDialog
+                isSubmittingUgcReport = true
+                scope.launch {
+                    val result = AppRepositories.contentReportRepository.reportContent(
+                        targetType = targetType,
+                        machineId = machine.id,
+                        reviewId = reviewId,
+                        reason = reason,
+                        details = details,
+                    )
+                    isSubmittingUgcReport = false
+                    result.onSuccess {
+                        ugcReportTarget = null
+                        snackbarHostState.showSnackbar("Dziękujemy! Zgłoszenie zostało przekazane do moderacji.")
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zgłoszenia moderacyjnego.")
+                    }
+                }
+            },
         )
     }
 

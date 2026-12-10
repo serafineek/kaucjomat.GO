@@ -59,15 +59,15 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.include_seed }}" = "true" ]; then
             echo "Wdrażanie migracji + seed.sql..."
-            supabase db push --include-seed
+            supabase db push --remote --include-seed --yes
           else
             echo "Wdrażanie migracji..."
-            supabase db push
+            supabase db push --remote --yes
           fi
 
       - name: Deploy Edge Functions
         shell: bash
         run: |
           PROJECT_REF="${SUPABASE_PROJECT_REF:-mptyousivhkzcaydnyxb}"
-          supabase functions deploy notify-store-overflow --project-ref "$PROJECT_REF" --no-verify-jwt
-          supabase functions deploy resolve-place-photo --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy notify-store-overflow --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy resolve-place-photo --project-ref "$PROJECT_REF" --no-verify-jwt --yes

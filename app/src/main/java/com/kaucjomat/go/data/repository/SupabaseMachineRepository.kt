@@ -64,7 +64,13 @@ class SupabaseMachineRepository : MachineRepository {
     override fun observeMachines(userLocation: UserLocation?): Flow<List<Machine>> = flow {
         val client = SupabaseClientProvider.client
         if (client == null) {
-            emitAll(SampleMachines.observeWithDistancesFrom(userLocation))
+            emitAll(
+                SampleMachines.observeNearbyFrom(
+                    userLocation = userLocation,
+                    radiusMeters = NEARBY_RADIUS_METERS,
+                    maxResults = NEARBY_MAX_RESULTS,
+                ),
+            )
             return@flow
         }
 
@@ -157,7 +163,7 @@ class SupabaseMachineRepository : MachineRepository {
     ): Machine? {
         val client = SupabaseClientProvider.client
         if (client == null) {
-            return SampleMachines.withDistancesFrom(userLocation).firstOrNull { it.id == machineId }
+            return SampleMachines.findById(machineId, userLocation)
         }
 
         val remote = try {
@@ -187,7 +193,7 @@ class SupabaseMachineRepository : MachineRepository {
         if (machineIds.isEmpty()) return emptyList()
         val client = SupabaseClientProvider.client
         if (client == null) {
-            return SampleMachines.withDistancesFrom(userLocation).filter { machineIds.contains(it.id) }
+            return SampleMachines.findByIds(machineIds, userLocation)
         }
 
         val remote = try {
@@ -241,9 +247,16 @@ class SupabaseMachineRepository : MachineRepository {
         query: String,
         userLocation: UserLocation?,
     ): List<Machine> {
-        val client = SupabaseClientProvider.client ?: return emptyList()
         val trimmed = query.trim()
         if (trimmed.length < 2) return emptyList()
+        val client = SupabaseClientProvider.client
+        if (client == null) {
+            return SampleMachines.searchLocal(
+                query = trimmed,
+                userLocation = userLocation ?: POLAND_CENTER_LOCATION,
+                maxResults = REMOTE_SEARCH_LIMIT,
+            )
+        }
 
         val ref = userLocation ?: POLAND_CENTER_LOCATION
         return try {

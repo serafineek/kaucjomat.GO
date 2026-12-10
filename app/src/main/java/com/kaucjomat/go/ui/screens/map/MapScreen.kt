@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +111,7 @@ fun MapScreen(
     requestedNavigationMachineId: Long? = null,
     onNavigationRequestConsumed: () -> Unit = {},
     onLocationResolved: (UserLocation) -> Unit = {},
+    onMachinesLoaded: (List<Machine>) -> Unit = {},
     onOpenMachineDetails: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -154,6 +156,7 @@ fun MapScreen(
             }
         }
     }
+    var isMapSurfaceReady by remember { mutableStateOf(isPreview) }
     var hasPromptedLocationPermission by rememberSaveable { mutableStateOf(false) }
     var routeJob by remember { mutableStateOf<Job?>(null) }
     var selectedMachineId by remember { mutableStateOf<Long?>(null) }
@@ -311,6 +314,7 @@ fun MapScreen(
                 .observeMachines(areaReferenceLocation)
                 .collect { loaded ->
                     areaMachines = loaded
+                    onMachinesLoaded(loaded)
                 }
         }
     }
@@ -332,6 +336,9 @@ fun MapScreen(
 
     LaunchedEffect(Unit) {
         if (!isPreview) {
+            // Pozwól na płynne narysowanie pierwszej klatki interfejsu przed montażem natywnego MapView
+            withFrameNanos { }
+            isMapSurfaceReady = true
             if (hasPermission) {
                 refreshAndCenterGps(showConfirmation = false)
             } else if (!hasPromptedLocationPermission) {
@@ -342,18 +349,20 @@ fun MapScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (isPreview) {
+        if (isPreview || !isMapSurfaceReady) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "Podgląd mapy MapLibre + GPS",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (isPreview) {
+                    Text(
+                        text = "Podgląd mapy MapLibre + GPS",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else {
             MapLibreMapView(

@@ -13,12 +13,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -42,7 +39,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.local.LearnedPhotoCache
+import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
+import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
@@ -50,6 +49,9 @@ import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
 import com.kaucjomat.go.ui.navigation.TopLevelDestination
 import com.kaucjomat.go.ui.screens.welcome.StartupWelcomeScreen
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.maplibre.android.MapLibre
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,7 +117,17 @@ fun KaucjomatGoApp(
 
     LaunchedEffect(isPreview) {
         if (!isPreview) {
-            AppRepositories.authRepository.syncSessionFromBackend()
+            // Rozgrzewanie w tle podczas animacji startowej: 0 ms laga po kliknięciu „Pomiń” lub zalogowaniu
+            launch { AppRepositories.authRepository.syncSessionFromBackend() }
+            launch {
+                if (!SupabaseClientProvider.isConfigured) {
+                    SampleMachines.prewarm()
+                }
+            }
+            launch {
+                delay(350)
+                runCatching { MapLibre.getInstance(context.applicationContext) }
+            }
         }
     }
 
@@ -137,21 +149,12 @@ fun KaucjomatGoApp(
     AnimatedContent(
         targetState = showStartupScreen,
         transitionSpec = {
-            if (!targetState) {
-                (fadeIn(
-                    animationSpec = tween(durationMillis = 480, delayMillis = 60, easing = transitionEasing),
-                ) + scaleIn(
-                    initialScale = 0.965f,
-                    animationSpec = tween(durationMillis = 520, easing = transitionEasing),
-                )) togetherWith (fadeOut(
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                ) + scaleOut(
-                    targetScale = 1.055f,
-                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-                ))
-            } else {
-                fadeIn(animationSpec = tween(360)) togetherWith fadeOut(animationSpec = tween(260))
-            }
+            // Lekkie crossfade bez skalowania natywnego MapView (eliminuje przycinki GPU na wejściu na mapę)
+            fadeIn(
+                animationSpec = tween(durationMillis = 280, easing = transitionEasing),
+            ) togetherWith fadeOut(
+                animationSpec = tween(durationMillis = 220, easing = transitionEasing),
+            )
         },
         modifier = modifier.fillMaxSize(),
         label = "startup_app_transition",

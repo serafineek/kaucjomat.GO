@@ -213,29 +213,31 @@ fun MapLibreMapView(
         // Współdzielony singleton Coil ImageLoader (brak wycieku pul wątków i cache przy kliknięciach pinezek)
         val imageLoader = context.imageLoader
 
-        // Wczytaj wyłącznie unikalne ikony zapasowe dla używanych sieci (kilka współdzielonych bitmap zamiast setek kopii)
-        val distinctFallbacks = machines.map { MachinePhotoFallback.drawableResFor(it) }.distinct()
-        var fallbackUpdated = false
-        distinctFallbacks.forEach { fallbackRes ->
-            if (!fallbackBitmaps.containsKey(fallbackRes)) {
-                val bmp = runCatching {
-                    ContextCompat.getDrawable(context, fallbackRes)?.toBitmap(96, 96)
-                }.getOrNull()
-                if (bmp != null) {
-                    fallbackBitmaps[fallbackRes] = bmp
-                    fallbackUpdated = true
+        // Wczytaj wyłącznie unikalne ikony zapasowe dla używanych sieci w wątku roboczym (zero blokowania Main)
+        val existingFallbackKeys = fallbackBitmaps.keys.toSet()
+        val decodedFallbacks = withContext(Dispatchers.Default) {
+            val distinctFallbacks = machines.map { MachinePhotoFallback.drawableResFor(it) }.distinct()
+            distinctFallbacks.mapNotNull { fallbackRes ->
+                if (fallbackRes in existingFallbackKeys) {
+                    null
+                } else {
+                    val bmp = runCatching {
+                        ContextCompat.getDrawable(context, fallbackRes)?.toBitmap(96, 96)
+                    }.getOrNull()
+                    bmp?.let { fallbackRes to it }
                 }
             }
         }
-        if (fallbackUpdated) {
+        if (decodedFallbacks.isNotEmpty()) {
+            decodedFallbacks.forEach { (resId, bmp) -> fallbackBitmaps[resId] = bmp }
             photoRevision++
         }
 
         // Snapshot stanu na wątku głównym przed wejściem na Dispatchers.IO
         val loadedKeysSnapshot = loadedSourceKeys.toMap()
 
-        // Ładuj bitmapy wyłącznie z już zapisanych zdjęć w bazie lub lokalnym cache (zero zapytań do Google API w tle)
-        val priorityTargets = (machines.take(80) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
+        // Ładuj bitmapy wyłącznie dla najbliższych 36 punktów i wybranego (zero zapytań do Google API w tle)
+        val priorityTargets = (machines.take(36) + listOfNotNull(machines.firstOrNull { it.id == selectedMachineId }))
             .distinctBy { it.id }
 
         coroutineScope {
@@ -387,7 +389,7 @@ private suspend fun renderMachinePins(
     val pendingBitmaps = LinkedHashMap<String, Bitmap>()
 
     val specs = withContext(Dispatchers.Default) {
-        val detailedIds = (machines.take(80).map { it.id } + listOfNotNull(selectedMachineId)).toSet()
+        val detailedIds = (machines.take(36).map { it.id } + listOfNotNull(selectedMachineId)).toSet()
         machines.map { machine ->
             val isSelected = machine.id == selectedMachineId
             val resolvedPhoto = machinePinPhotos[machine.id]

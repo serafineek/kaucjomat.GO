@@ -85,25 +85,17 @@ fun KaucjomatNavHost(
     var storeOwnedMachines by remember { mutableStateOf<List<Machine>>(emptyList()) }
     var requestedNavMachineId by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(isPreview, activeReferenceLocation) {
-        if (!isPreview) {
-            AppRepositories.machineRepository
-                .observeMachines(activeReferenceLocation)
-                .collect { loaded ->
-                    areaMachines = loaded
-                }
-        }
-    }
-
     LaunchedEffect(isPreview, favoriteIds, activeReferenceLocation) {
         favoriteMachines = if (isPreview) {
             areaMachines.filter { favoriteIds.contains(it.id) }
+        } else if (favoriteIds.isEmpty()) {
+            emptyList()
         } else {
             AppRepositories.machineRepository.getMachinesByIds(favoriteIds, activeReferenceLocation)
         }
     }
 
-    LaunchedEffect(isPreview, session.isAuthenticated, session.userId, session.role, areaMachines) {
+    LaunchedEffect(isPreview, session.isAuthenticated, session.userId, session.role) {
         if (!isPreview && session.isAuthenticated &&
             (session.role == UserRole.STORE || session.role == UserRole.ADMIN)
         ) {
@@ -131,6 +123,7 @@ fun KaucjomatNavHost(
                 requestedNavigationMachineId = requestedNavMachineId,
                 onNavigationRequestConsumed = { requestedNavMachineId = null },
                 onLocationResolved = { loc -> activeReferenceLocation = loc },
+                onMachinesLoaded = { loaded -> areaMachines = loaded },
                 onOpenMachineDetails = { machineId ->
                     navController.navigate(AppRoutes.machineDetails(machineId))
                 },

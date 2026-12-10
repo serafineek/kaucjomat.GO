@@ -7,13 +7,17 @@ import com.kaucjomat.go.domain.repository.MachineUpsertInput
 import com.kaucjomat.go.domain.usecase.deriveStatusFromFillPct
 import com.kaucjomat.go.domain.usecase.estimateNewFillPct
 import com.kaucjomat.go.location.UserLocation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -90,13 +94,92 @@ object SampleMachines {
         Machine(19L, "#19", "Kaucjomat #19 • Kaufland", "Kaufland, ul. Okulickiego 8", "ul. Okulickiego 8, Rzeszów", 50.0521, 21.9789, MachineStatus.WORKING, 18, 4.9, 1, "06:00-23:00"),
     )
 
-    private val state = MutableStateFlow(initialMachines)
+    private val state: MutableStateFlow<List<Machine>> by lazy {
+        MutableStateFlow(initialMachines)
+    }
+
+    /**
+     * Wstępnie ładuje 5 MB bazę `poland_machines.json` w tle (Dispatchers.IO),
+     * np. w trakcie animacji ekranu startowego, żeby przejście na mapę było natychmiastowe (0 ms na Main).
+     */
+    suspend fun prewarm() {
+        withContext(Dispatchers.IO) {
+            state.value
+        }
+    }
 
     fun withDistancesFrom(userLocation: UserLocation?): List<Machine> =
         computeWithDistances(state.value, userLocation)
 
     fun observeWithDistancesFrom(userLocation: UserLocation?): Flow<List<Machine>> =
         state.map { list -> computeWithDistances(list, userLocation) }
+            .flowOn(Dispatchers.Default)
+
+    /**
+     * Błyskawicznie filtruje najbliższe punkty w promieniu [radiusMeters] (z szybkim bounding-box przed Haversine)
+     * w wątku roboczym `Dispatchers.Default`, dzięki czemu mapa nie renderuje 18 602 pinów naraz.
+     */
+    fun observeNearbyFrom(
+        userLocation: UserLocation?,
+        radiusMeters: Int = 85_000,
+        maxResults: Int = 800,
+    ): Flow<List<Machine>> =
+        state.map { list ->
+            computeNearbyWithDistances(list, userLocation, radiusMeters, maxResults)
+        }.flowOn(Dispatchers.Default)
+
+    suspend fun searchLocal(
+        query: String,
+        userLocation: UserLocation?,
+        maxResults: Int = 80,
+    ): List<Machine> = withContext(Dispatchers.Default) {
+        val trimmed = query.trim().lowercase()
+        if (trimmed.length < 2) return@withContext emptyList()
+        val matched = state.value.asSequence()
+            .filter { m ->
+                m.address.lowercase().contains(trimmed) ||
+                    m.storeName.lowercase().contains(trimmed) ||
+                    m.name.lowercase().contains(trimmed) ||
+                    m.code.lowercase().contains(trimmed)
+            }
+            .map { m ->
+                val dist = userLocation?.let {
+                    distanceMetersBetween(it.latitude, it.longitude, m.latitude, m.longitude)
+                }
+                m.copy(distanceMeters = dist)
+            }
+            .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+            .take(maxResults)
+            .toList()
+        matched
+    }
+
+    suspend fun findById(
+        machineId: Long,
+        userLocation: UserLocation?,
+    ): Machine? = withContext(Dispatchers.Default) {
+        val found = state.value.firstOrNull { it.id == machineId } ?: return@withContext null
+        val dist = userLocation?.let {
+            distanceMetersBetween(it.latitude, it.longitude, found.latitude, found.longitude)
+        }
+        found.copy(distanceMeters = dist)
+    }
+
+    suspend fun findByIds(
+        machineIds: Set<Long>,
+        userLocation: UserLocation?,
+    ): List<Machine> = withContext(Dispatchers.Default) {
+        if (machineIds.isEmpty()) return@withContext emptyList()
+        state.value
+            .filter { machineIds.contains(it.id) }
+            .map { m ->
+                val dist = userLocation?.let {
+                    distanceMetersBetween(it.latitude, it.longitude, m.latitude, m.longitude)
+                }
+                m.copy(distanceMeters = dist)
+            }
+            .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+    }
 
     fun applyReport(machineId: Long, type: ReportType) {
         state.update { list ->
@@ -275,6 +358,36 @@ object SampleMachines {
             }
             machine.copy(distanceMeters = distance)
         }.sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+
+    private fun computeNearbyWithDistances(
+        list: List<Machine>,
+        userLocation: UserLocation?,
+        radiusMeters: Int,
+        maxResults: Int,
+    ): List<Machine> {
+        if (userLocation == null) {
+            return list.take(maxResults)
+        }
+        // Szybki pre-filtr prostokątny (1° szerokości ≈ 111 km, 1° długości w Polsce ≈ 69 km)
+        val latDelta = (radiusMeters / 111_000.0) * 1.15
+        val lngDelta = (radiusMeters / 68_000.0) * 1.15
+        val nearby = ArrayList<Machine>(maxResults.coerceAtMost(1024))
+        for (machine in list) {
+            if (abs(machine.latitude - userLocation.latitude) > latDelta) continue
+            if (abs(machine.longitude - userLocation.longitude) > lngDelta) continue
+            val dist = distanceMetersBetween(
+                lat1 = userLocation.latitude,
+                lon1 = userLocation.longitude,
+                lat2 = machine.latitude,
+                lon2 = machine.longitude,
+            )
+            if (dist <= radiusMeters) {
+                nearby.add(machine.copy(distanceMeters = dist))
+            }
+        }
+        nearby.sortBy { it.distanceMeters ?: Int.MAX_VALUE }
+        return if (nearby.size > maxResults) nearby.subList(0, maxResults) else nearby
+    }
 }
 
 /**

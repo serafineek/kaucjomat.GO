@@ -1,16 +1,12 @@
-// Supabase Edge Function: wysyłka powiadomienia PUSH (FCM HTTP v1) do sklepu po przepełnieniu automatu
+// Supabase Edge Function: wysyłka powiadomienia PUSH (FCM HTTP v1) po przepełnieniu automatu.
+// Wywoływana WYŁĄCZNIE przez Supabase Database Webhook (INSERT na public.alerts) z nagłówkiem x-webhook-secret.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-interface OverflowPayload {
-  machine_id?: number;
-  title?: string;
-  message?: string;
+interface OverflowWebhookPayload {
   record?: {
     id?: number;
     machine_id?: number;
-    title?: string;
-    message?: string;
     is_resolved?: boolean;
   };
 }
@@ -21,40 +17,58 @@ interface ServiceAccount {
   private_key: string;
 }
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Cache tokena OAuth2 w pamięci izolatu (ważny 60 min, odświeżany 5 min przed wygaśnięciem)
+let cachedAccessToken: { token: string; expiresAtMs: number } | null = null;
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+
+  const expectedSecret = (Deno.env.get("OVERFLOW_WEBHOOK_SECRET") ?? "").trim();
+  const providedSecret = (req.headers.get("x-webhook-secret") ?? "").trim();
+  if (!expectedSecret || !timingSafeEqual(expectedSecret, providedSecret)) {
+    return jsonResponse({ error: "Unauthorized." }, 401);
   }
 
   try {
-    const payload: OverflowPayload = await req.json();
+    const payload: OverflowWebhookPayload = await req.json();
     const record = payload.record;
     if (record?.is_resolved) {
-      return jsonResponse({ skipped: true, reason: "Alert już rozwiązany." });
+      return jsonResponse({ skipped: true });
     }
 
-    const machineId = Number(record?.machine_id ?? payload.machine_id);
-    if (!Number.isFinite(machineId) || machineId <= 0) {
-      return jsonResponse({ error: "Brak poprawnego machine_id." }, 400);
+    const alertId = Number(record?.id);
+    if (!Number.isInteger(alertId) || alertId <= 0) {
+      return jsonResponse({ error: "Invalid alert record id." }, 400);
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
+    // Pobierz prawdziwy, świeży alert bezpośrednio z bazy (nie ufaj tytułowi/treści z body)
+    const fiveMinutesAgoIso = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const { data: alertRow, error: alertError } = await supabase
+      .from("alerts")
+      .select("id, machine_id, title, message, is_resolved, created_at")
+      .eq("id", alertId)
+      .eq("is_resolved", false)
+      .gte("created_at", fiveMinutesAgoIso)
+      .single();
+
+    if (alertError || !alertRow) {
+      return jsonResponse({ skipped: true });
+    }
+
     const { data: machine, error: machineError } = await supabase
       .from("machines")
       .select("id, name, store_name, address, store_owner_id")
-      .eq("id", machineId)
+      .eq("id", alertRow.machine_id)
       .single();
 
     if (machineError || !machine?.store_owner_id) {
-      return jsonResponse({ skipped: true, reason: "Automat nie ma przypisanego konta sklepu." });
+      return jsonResponse({ skipped: true });
     }
 
     const { data: tokens } = await supabase
@@ -64,22 +78,22 @@ Deno.serve(async (req: Request) => {
       .eq("push_enabled", true);
 
     if (!tokens || tokens.length === 0) {
-      return jsonResponse({ skipped: true, reason: "Brak aktywnych tokenów FCM sklepu." });
+      return jsonResponse({ skipped: true });
     }
 
     const serviceAccountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (!serviceAccountRaw) {
-      return jsonResponse({ error: "Brak sekretu FIREBASE_SERVICE_ACCOUNT_JSON." }, 500);
+      console.error("Missing FIREBASE_SERVICE_ACCOUNT_JSON secret");
+      return jsonResponse({ error: "Server configuration error." }, 500);
     }
 
     const serviceAccount = JSON.parse(serviceAccountRaw) as ServiceAccount;
-    const accessToken = await createGoogleAccessToken(serviceAccount);
+    const accessToken = await getGoogleAccessToken(serviceAccount);
 
-    const title = record?.title ?? payload.title ?? "Kaucjomat pełny – wymagana obsługa";
-    const body =
-      record?.message ??
-      payload.message ??
-      `Automat przy ${machine.store_name} (${machine.address}) wymaga opróżnienia.`;
+    const title = String(alertRow.title || "Kaucjomat pełny – wymagana obsługa").slice(0, 120);
+    const body = String(
+      alertRow.message || `Automat przy ${machine.store_name} (${machine.address}) wymaga opróżnienia.`,
+    ).slice(0, 300);
 
     const results = await Promise.all(
       tokens.map(async ({ fcm_token }) => {
@@ -112,29 +126,50 @@ Deno.serve(async (req: Request) => {
     );
 
     const deliveredCount = results.filter((r) => r.ok).length;
-    await supabase.from("push_dispatch_log").insert({
-      alert_id: record?.id ?? null,
+    const { error: logError } = await supabase.from("push_dispatch_log").insert({
+      alert_id: alertRow.id,
       machine_id: machine.id,
       recipient_user_id: machine.store_owner_id,
       status: deliveredCount > 0 ? "sent" : "failed",
       error_message: deliveredCount > 0 ? null : JSON.stringify(results),
     });
 
+    if (logError) {
+      console.error("Failed to write push_dispatch_log:", logError.message);
+    }
+
     return jsonResponse({ delivered: deliveredCount, total: tokens.length });
   } catch (err) {
-    return jsonResponse({ error: String(err) }, 500);
+    console.error("notify-store-overflow error:", err);
+    return jsonResponse({ error: "Internal server error." }, 500);
   }
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
   });
 }
 
-async function createGoogleAccessToken(sa: ServiceAccount): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
+function timingSafeEqual(a: string, b: string): boolean {
+  const aBytes = new TextEncoder().encode(a);
+  const bBytes = new TextEncoder().encode(b);
+  if (aBytes.length !== bBytes.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aBytes.length; i++) {
+    diff |= aBytes[i] ^ bBytes[i];
+  }
+  return diff === 0;
+}
+
+async function getGoogleAccessToken(sa: ServiceAccount): Promise<string> {
+  const nowMs = Date.now();
+  if (cachedAccessToken && cachedAccessToken.expiresAtMs > nowMs + 5 * 60 * 1000) {
+    return cachedAccessToken.token;
+  }
+
+  const now = Math.floor(nowMs / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claimSet = base64UrlEncode(
     JSON.stringify({
@@ -158,15 +193,22 @@ async function createGoogleAccessToken(sa: ServiceAccount): Promise<string> {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      grant_type: "urn:ietf:params:grant-type:jwt-bearer",
       assertion: jwt,
     }),
   });
   const tokenJson = await tokenRes.json();
-  if (!tokenJson.access_token) {
-    throw new Error(`Nie udało się pobrać tokena Google OAuth2: ${JSON.stringify(tokenJson)}`);
+  if (!tokenRes.ok || !tokenJson.access_token) {
+    console.error("Google OAuth2 token failure:", tokenRes.status);
+    throw new Error("OAuth2 token request failed");
   }
-  return tokenJson.access_token as string;
+
+  const expiresInSec = Number(tokenJson.expires_in ?? 3600);
+  cachedAccessToken = {
+    token: tokenJson.access_token as string,
+    expiresAtMs: nowMs + expiresInSec * 1000,
+  };
+  return cachedAccessToken.token;
 }
 
 async function importPkcs8PrivateKey(pem: string): Promise<CryptoKey> {

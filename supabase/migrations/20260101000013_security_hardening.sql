@@ -71,7 +71,7 @@ begin
     );
 
     insert into public.profiles (id, display_name, role)
-    values (new.id, resolved_name, 'uzytkownik'::public.user_role)
+    values (new.id, resolved_name, 'user'::public.user_role)
     on conflict (id) do nothing;
 
     return new;
@@ -83,6 +83,9 @@ $$;
 -- ============================================================================
 revoke all on function public.get_machine_push_targets(bigint) from public, anon, authenticated;
 grant execute on function public.get_machine_push_targets(bigint) to service_role;
+
+alter table public.device_tokens
+    add column if not exists platform text not null default 'android';
 
 create or replace function public.register_device_token(
     p_fcm_token text,
@@ -178,6 +181,7 @@ with check (
 );
 
 -- Ogranicz zapis sklepu wyłącznie do własnych przypisanych kaucjomatów (machines/<id>/...)
+drop policy if exists "Sklep i admin mogą dodawać zdjęcia kaucjomatów" on storage.objects;
 drop policy if exists "Sklep i admin wgrywają zdjęcia" on storage.objects;
 create policy "Sklep i admin wgrywają zdjęcia"
 on storage.objects for insert
@@ -539,7 +543,6 @@ with check (
     and reviewed_at is null
     and reviewed_by is null
     and length(trim(store_name)) between 2 and 120
-    and length(trim(address)) between 3 and 200
     and regexp_replace(nip, '[^0-9]', '', 'g') ~ '^[0-9]{10}$'
 );
 
@@ -980,7 +983,7 @@ returns table (
 )
 language sql
 stable
-set search_path = public, pg_temp
+set search_path = public, extensions, pg_temp
 as $$
     with cleaned as (
         select trim(coalesce(p_query, '')) as raw_q
@@ -1024,6 +1027,7 @@ as $$
 $$;
 
 -- Ogranicz przestarzałe get_nearest_machines (na wypadek starszych wersji klienta)
+drop function if exists public.get_nearest_machines(double precision, double precision, integer);
 create or replace function public.get_nearest_machines(
     user_lat double precision,
     user_lng double precision,
@@ -1049,7 +1053,7 @@ returns table (
 )
 language sql
 stable
-set search_path = public, pg_temp
+set search_path = public, extensions, pg_temp
 as $$
     select * from public.get_machines_nearby_fast(
         user_lat,
@@ -1091,3 +1095,17 @@ grant execute on function public.register_device_token(text, boolean) to authent
 
 revoke all on function public.unregister_device_token(text) from public, anon;
 grant execute on function public.unregister_device_token(text) to authenticated;
+
+-- ============================================================================
+-- 9. JAWNE UPRAWNIENIA DATA API (działa także gdy auto-grant tabel jest wyłączony)
+-- ============================================================================
+grant usage on schema public to anon, authenticated;
+
+grant select on public.machines, public.reviews, public.reports, public.returns_log to anon, authenticated;
+grant select on public.profiles, public.push_dispatch_log to authenticated;
+grant select, insert, update, delete on public.machines, public.reviews, public.store_applications, public.alerts, public.device_tokens, public.machine_proposals to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
+grant execute on function public.get_machines_nearby_fast(double precision, double precision, integer, integer) to anon, authenticated;
+grant execute on function public.search_machines_pl(text, double precision, double precision, integer) to anon, authenticated;
+grant execute on function public.get_nearest_machines(double precision, double precision, integer) to anon, authenticated;

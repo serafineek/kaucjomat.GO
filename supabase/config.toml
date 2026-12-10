@@ -1,0 +1,14 @@
+# Konfiguracja projektu Supabase (CLI i automatyczny deploy z GitHub)
+project_id = "kaucjomat-go"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+# notify-store-overflow weryfikuje własny nagłówek x-webhook-secret (wywoływana przez Database Webhook)
+[functions.notify-store-overflow]
+verify_jwt = false
+
+# resolve-place-photo weryfikuje sesję użytkownika wewnątrz funkcji przez supabase.auth.getUser()
+[functions.resolve-place-photo]
+verify_jwt = false

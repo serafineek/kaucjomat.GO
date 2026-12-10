@@ -116,3 +116,6 @@ $$;
 
 revoke all on function public.report_ugc_content(text, bigint, bigint, text, text) from public, anon;
 grant execute on function public.report_ugc_content(text, bigint, bigint, text, text) to authenticated;
+
+grant select, insert, update, delete on public.content_reports to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

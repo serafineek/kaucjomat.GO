@@ -18,11 +18,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -908,6 +912,7 @@ private fun CommunityIntegrityBubble(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveRouteBanner(
     route: ActiveNavigationRoute,
@@ -967,15 +972,15 @@ private fun ActiveRouteBanner(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(
                     selected = route.travelMode == TravelMode.WALK,
                     onClick = { onModeChange(TravelMode.WALK) },
-                    label = { Text("Pieszo") },
+                    label = { Text("Pieszo", maxLines = 1) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.DirectionsWalk,
@@ -987,7 +992,7 @@ private fun ActiveRouteBanner(
                 FilterChip(
                     selected = route.travelMode == TravelMode.DRIVE,
                     onClick = { onModeChange(TravelMode.DRIVE) },
-                    label = { Text("Auto") },
+                    label = { Text("Auto", maxLines = 1) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Outlined.DirectionsCar,
@@ -996,11 +1001,11 @@ private fun ActiveRouteBanner(
                         )
                     },
                 )
-                Spacer(modifier = Modifier.weight(1f))
                 OutlinedButton(
                     onClick = onOpenGoogleMaps,
-                    modifier = Modifier.height(34.dp),
+                    modifier = Modifier.heightIn(min = 36.dp),
                     shape = RoundedCornerShape(999.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Map,
@@ -1011,6 +1016,7 @@ private fun ActiveRouteBanner(
                     Text(
                         text = "Google Maps",
                         style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
                     )
                 }
             }

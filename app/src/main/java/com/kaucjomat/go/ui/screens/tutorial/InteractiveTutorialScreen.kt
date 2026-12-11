@@ -522,7 +522,7 @@ private fun MapRadarAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -738,7 +738,7 @@ private fun ReturnPackagesAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, outline),
@@ -935,7 +935,7 @@ private fun FaultAlertAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, errorColor.copy(alpha = 0.25f)),
@@ -1063,7 +1063,7 @@ private fun ReviewsFavoritesAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1221,7 +1221,7 @@ private fun ProposeMachineAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1330,7 +1330,7 @@ private fun StoreDashboardAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1497,7 +1497,7 @@ private fun CommunityTrustAnimation() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, primary.copy(alpha = 0.30f)),

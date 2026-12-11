@@ -1532,7 +1532,7 @@ private fun AdminPeakHoursMiniChart(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp),
+                    .heightIn(min = 84.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {

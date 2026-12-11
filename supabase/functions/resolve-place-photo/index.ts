@@ -33,8 +33,15 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const anonKey = (Deno.env.get("SUPABASE_ANON_KEY") ?? "").trim();
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const mapillaryToken = (Deno.env.get("MAPILLARY_CLIENT_TOKEN") ?? "").trim();
+
+    // Wymagaj poprawnego nagłówka apikey projektu Supabase (ochrona przed losowymi botami)
+    const providedApiKey = (req.headers.get("apikey") ?? "").trim();
+    if (anonKey && providedApiKey !== anonKey) {
+      return jsonResponse({ error: "Unauthorized." }, 401);
+    }
 
     const payload: ResolvePhotoPayload = await req.json();
     const machineId = payload.machine_id != null ? Number(payload.machine_id) : null;

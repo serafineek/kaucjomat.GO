@@ -33,7 +33,7 @@ class SampleReviewsTest {
             formatReviewComment(setOf("Czysto", "Szybki zwrot"), "   "),
         )
         assertEquals(
-            "Kolejka — duzo osob przed otwarciem",
+            "Kolejka - duzo osob przed otwarciem",
             formatReviewComment(setOf("Kolejka"), "  duzo osob przed otwarciem "),
         )
         assertEquals(

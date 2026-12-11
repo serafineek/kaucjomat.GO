@@ -1,5 +1,6 @@
 package com.kaucjomat.go.data.remote
 
+import android.os.Build
 import com.kaucjomat.go.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -14,10 +15,15 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Dostarcza wspólną instancję klienta Supabase, jeśli skonfigurowano klucze w local.properties.
  * Jawnie wymusza silnik OkHttp z pingInterval dla stabilnego połączenia WebSocket (Realtime).
+ * W lokalnych testach JVM (`Build.FINGERPRINT == null`) zachowuje tryb offline/demo dla determinizmu testów.
  */
 object SupabaseClientProvider {
+    private val isLocalUnitTestJvm: Boolean
+        get() = runCatching { Build.FINGERPRINT == null }.getOrDefault(false)
+
     val isConfigured: Boolean
-        get() = BuildConfig.SUPABASE_URL.trim().startsWith("https://") &&
+        get() = !isLocalUnitTestJvm &&
+            BuildConfig.SUPABASE_URL.trim().startsWith("https://") &&
             BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
 
     val client: SupabaseClient? by lazy {

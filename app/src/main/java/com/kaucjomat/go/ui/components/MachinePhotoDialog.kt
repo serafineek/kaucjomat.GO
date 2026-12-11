@@ -249,22 +249,6 @@ fun MachinePhotoDialog(
                     }
                 }
 
-                if (resolvedPhoto.isMapillaryPreview) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Text(
-                            text = "Orientacyjne ujęcie ulicy pochodzi z otwartego serwisu Mapillary (licencja CC BY-SA 4.0). Możesz przesłać własne zdjęcie automatu, aby zastąpić ten podgląd i poprawić wygląd strony punktu.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-
                 if (onUploadPhotoClick != null) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
@@ -305,7 +289,11 @@ fun MachinePhotoDialog(
                     if (requiresModeration) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Prześlij własne zdjęcie automatu (bez twarzy osób i tablic rejestracyjnych). Zdjęcie pojawi się na mapie po akceptacji administratora.",
+                            text = if (resolvedPhoto.isMapillaryPreview) {
+                                "Podgląd ulicy: Mapillary (CC BY-SA 4.0). Dodaj własne zdjęcie bez twarzy i tablic - pojawi się po akceptacji admina."
+                            } else {
+                                "Dodaj własne zdjęcie bez twarzy i tablic. Pojawi się na mapie po akceptacji admina."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

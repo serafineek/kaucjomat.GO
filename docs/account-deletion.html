@@ -8,10 +8,10 @@
     :root { color-scheme: light dark; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 760px;
+      max-width: 740px;
       margin: 0 auto;
-      padding: 32px 20px 56px;
-      line-height: 1.65;
+      padding: 28px 20px 56px;
+      line-height: 1.6;
       background: #f6fbf3;
       color: #181d18;
     }
@@ -26,39 +26,37 @@
       background: #ffffff;
       border: 1px solid #d5e8d4;
       border-radius: 16px;
-      padding: 18px 20px;
-      margin: 18px 0;
+      padding: 16px 20px;
+      margin: 16px 0;
     }
-    ol, ul { padding-left: 20px; }
-    li { margin-bottom: 8px; }
+    ol, ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
   </style>
 </head>
 <body>
   <h1>Trwałe usunięcie konta - Kaucjomat.GO</h1>
-  <p>Ta strona opisuje, jak użytkownicy aplikacji <strong>Kaucjomat.GO</strong> (<code>com.kaucjomat.go</code>) mogą trwale usunąć swoje konto oraz powiązane dane osobowe.</p>
+  <p>Twoje konto w aplikacji <strong>Kaucjomat.GO</strong> (<code>com.kaucjomat.go</code>) możesz usunąć w każdej chwili na dwa sposoby:</p>
 
   <div class="card">
-    <h2 style="margin-top:0;">Metoda 1: Natychmiastowe usunięcie w aplikacji (zalecane)</h2>
+    <h2 style="margin-top:0;">1. Natychmiast w aplikacji (zalecane)</h2>
     <ol>
-      <li>Otwórz aplikację <strong>Kaucjomat.GO</strong> i zaloguj się na swoje konto.</li>
-      <li>Przejdź do zakładki <strong>Profil</strong> (dolny pasek nawigacji).</li>
-      <li>Kliknij przycisk <strong>Usuń konto trwale</strong> i potwierdź operację w oknie dialogowym.</li>
+      <li>Otwórz <strong>Kaucjomat.GO</strong> i przejdź do zakładki <strong>Profil</strong>.</li>
+      <li>Kliknij <strong>Usuń konto trwale</strong> i potwierdź wybór.</li>
     </ol>
-    <p>Usunięcie następuje natychmiast i jest nieodwracalne.</p>
+    <p style="margin-bottom:0;">Konto znika natychmiast i nieodwracalnie.</p>
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0;">Metoda 2: Żądanie usunięcia konta po odinstalowaniu aplikacji</h2>
-    <p>Jeśli nie masz już zainstalowanej aplikacji, wyślij wiadomość e-mail z adresu przypisanego do Twojego konta na adres: <a href="mailto:serafin24m@gmail.com?subject=Usuni%C4%99cie%20konta%20Kaucjomat.GO">serafin24m@gmail.com</a>, wpisując w temacie: <code>Usunięcie konta Kaucjomat.GO</code>.</p>
-    <p>Żądania e-mailowe realizujemy niezwłocznie, najpóźniej w ciągu <strong>7 dni roboczych</strong>.</p>
+    <h2 style="margin-top:0;">2. E-mailem (gdy apka jest już odinstalowana)</h2>
+    <p style="margin-bottom:0;">Napisz z adresu swojego konta na <a href="mailto:serafin24m@gmail.com?subject=Usuni%C4%99cie%20konta%20Kaucjomat.GO">serafin24m@gmail.com</a> (temat: <code>Usunięcie konta Kaucjomat.GO</code>). Usuwamy konto najpóźniej w ciągu <strong>7 dni roboczych</strong>.</p>
   </div>
 
-  <h2>Jakie dane są usuwane, a jakie anonimizowane?</h2>
+  <h2>Co się usuwa, a co zostaje zanonimizowane?</h2>
   <ul>
-    <li><strong>Trwale usuwane natychmiast:</strong> konto logowania (<code>auth.users</code>), profil użytkownika (nazwa wyświetlana, rola), tokeny powiadomień PUSH (FCM), złożone wnioski sklepowe (w tym NIP) oraz oczekujące zgłoszenia nowych kaucjomatów.</li>
-    <li><strong>Anonimizowane (bez danych osobowych):</strong> wcześniej dodane publiczne opinie, zatwierdzone zdjęcia kaucjomatów oraz statystyki zwrotów pozostają bez powiązania z kontem (autor zmieniany na <em>„Usunięty użytkownik”</em>, <code>user_id = NULL</code>), aby zachować spójność mapy społecznościowej. Na życzenie autora konkretne przesłane zdjęcie również usuwamy niezwłocznie po kontakcie na <a href="mailto:serafin24m@gmail.com">serafin24m@gmail.com</a>.</li>
+    <li><strong>Usuwane na stałe:</strong> dane logowania, profil, tokeny PUSH, wnioski sklepowe (w tym NIP) oraz oczekujące propozycje.</li>
+    <li><strong>Anonimizowane (bez powiązania z Tobą):</strong> wcześniejsze publiczne opinie, zatwierdzone zdjęcia automatów i zbiorcze statystyki zwrotów (<code>user_id = NULL</code>). Na prośbę mailową usuwamy też wybrane przez Ciebie zdjęcie.</li>
   </ul>
 
-  <p><a href="privacy-policy.html">← Powrót do Polityki prywatności</a></p>
+  <p style="margin-top:18px;"><a href="privacy-policy.html">← Polityka prywatności</a> • <a href="terms.html">Regulamin</a></p>
 </body>
 </html>

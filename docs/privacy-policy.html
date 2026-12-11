@@ -8,66 +8,81 @@
     :root { color-scheme: light dark; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 780px;
+      max-width: 760px;
       margin: 0 auto;
-      padding: 32px 20px 56px;
-      line-height: 1.65;
+      padding: 28px 20px 56px;
+      line-height: 1.6;
       background: #f6fbf3;
       color: #181d18;
     }
     @media (prefers-color-scheme: dark) {
       body { background: #101511; color: #e1e4dd; }
       .card { background: #1c211c; border-color: #2f3a30; }
+      .tldr { background: #16261b; border-color: #2b4f36; }
       a { color: #88d89d; }
     }
     h1, h2 { color: #1b6d3d; }
     @media (prefers-color-scheme: dark) { h1, h2 { color: #88d89d; } }
-    h2 { margin-top: 28px; font-size: 1.15rem; }
-    .meta { color: #526353; font-size: 0.92rem; margin-bottom: 24px; }
-    .card {
+    h2 { margin-top: 26px; font-size: 1.1rem; }
+    .meta { color: #526353; font-size: 0.92rem; margin-bottom: 18px; }
+    .card, .tldr {
       background: #ffffff;
       border: 1px solid #d5e8d4;
       border-radius: 16px;
-      padding: 18px 20px;
-      margin-top: 16px;
+      padding: 16px 20px;
+      margin: 16px 0;
     }
-    ul { padding-left: 20px; }
-    li { margin-bottom: 8px; }
+    .tldr { background: #eef9f0; border-color: #b7e1c2; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
   </style>
 </head>
 <body>
   <h1>Polityka prywatności (RODO) - Kaucjomat.GO</h1>
-  <p class="meta">Data obowiązywania: 11 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
+  <p class="meta">Obowiązuje od: 11 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
 
-  <h2>1. Administrator danych (art. 13 ust. 1 lit. a RODO)</h2>
-  <p>Administratorem danych osobowych przetwarzanych w aplikacji <strong>Kaucjomat.GO</strong> jest twórca projektu Kaucjomat.GO. Kontakt w sprawach ochrony danych osobowych oraz realizacji praw RODO: <a href="mailto:serafin24m@gmail.com">serafin24m@gmail.com</a>.</p>
+  <div class="tldr">
+    <h2 style="margin-top:0;">W skrócie (najważniejsze w 20 sekund)</h2>
+    <ul>
+      <li><strong>Bez reklam i bez śledzenia:</strong> nie pokazujemy reklam, nie sprzedajemy danych i nie używamy <code>AD_ID</code>.</li>
+      <li><strong>GPS tylko na ekranie:</strong> lokalizację sprawdzamy wyłącznie przy otwartej aplikacji (brak śledzenia w tle).</li>
+      <li><strong>Mapa bez logowania:</strong> punkty możesz przeglądać anonimowo; konto jest potrzebne tylko do opinii, zwrotów i zdjęć.</li>
+      <li><strong>Pełna kontrola:</strong> konto usuniesz jednym kliknięciem w apce (<em>Profil → Usuń konto trwale</em>).</li>
+    </ul>
+  </div>
 
-  <h2>2. Zakres danych, cele i podstawy prawne przetwarzania</h2>
-  <p>Podanie danych jest dobrowolne - mapę można przeglądać także bez zakładania konta.</p>
+  <h2>1. Administrator danych i kontakt (art. 13 RODO)</h2>
+  <p>Administratorem danych jest twórca projektu <strong>Kaucjomat.GO</strong>. Kontakt w sprawach RODO i prywatności: <a href="mailto:serafin24m@gmail.com">serafin24m@gmail.com</a>.</p>
+
+  <h2>2. Jakie dane przetwarzamy i po co?</h2>
   <ul>
-    <li><strong>Lokalizacja GPS (przybliżona i dokładna):</strong> wykorzystywana wyłącznie na pierwszym planie (gdy aplikacja jest otwarta) do wycentrowania mapy, obliczania odległości i wyznaczania trasy. <em>Podstawa:</em> zgoda użytkownika w systemie Android (art. 6 ust. 1 lit. a RODO). Brak śledzenia w tle.</li>
-    <li><strong>Dane konta (e-mail, nazwa wyświetlana, UID, rola):</strong> obsługa logowania i funkcji społecznościowych. <em>Podstawa:</em> wykonanie umowy zgodnie z <a href="terms.html">Regulaminem</a> (art. 6 ust. 1 lit. b RODO).</li>
-    <li><strong>Treści i aktywność użytkownika (UGC):</strong> opinie, zgłoszenia stanu automatów, szacowane zwroty, propozycje nowych punktów, zdjęcia przesłane przez użytkownika oraz wnioski sklepów (nazwa firmy, NIP). <em>Podstawa:</em> wykonanie usługi (art. 6 ust. 1 lit. b RODO) oraz prawnie uzasadniony interes administratora w zakresie ochrony anty-spamowej i moderacji (art. 6 ust. 1 lit. f RODO).</li>
-    <li><strong>Tokeny powiadomień PUSH (FCM):</strong> opcjonalnie dla kont sklepów (alerty o przepełnieniu). <em>Podstawa:</em> zgoda użytkownika (art. 6 ust. 1 lit. a RODO), możliwa do cofnięcia w Panelu Sklepu; token jest usuwany przy wylogowaniu.</li>
+    <li><strong>Lokalizacja GPS (tylko na pierwszym planie):</strong> wycentrowanie mapy, dystans i trasa do kaucjomatu (zgoda w systemie Android - art. 6 ust. 1 lit. a RODO).</li>
+    <li><strong>Konto (e-mail, nazwa wyświetlana, UID, rola):</strong> logowanie i funkcje społecznościowe (wykonanie usługi wg <a href="terms.html">Regulaminu</a> - art. 6 ust. 1 lit. b RODO).</li>
+    <li><strong>Treści społeczności (UGC):</strong> opinie, zgłoszenia stanu, statystyki zwrotów, propozycje punktów i zdjęć oraz wnioski sklepów (nazwa, NIP) - realizacja usługi i ochrona anty-spamowa (art. 6 ust. 1 lit. b i f RODO).</li>
+    <li><strong>Token PUSH (FCM):</strong> opcjonalnie dla powiadomień sklepów o przepełnieniu (zgoda - art. 6 ust. 1 lit. a RODO; usuwany przy wylogowaniu).</li>
   </ul>
 
-  <h2>3. Odbiorcy danych i transfer poza EOG</h2>
-  <p>Dane przesyłane są wyłącznie po szyfrowanym połączeniu HTTPS/TLS do zaufanych dostawców: <strong>Supabase</strong> (baza danych, autoryzacja i pamięć zdjęć), <strong>Google LLC / Firebase</strong> (opcjonalne logowanie Google i PUSH - transfer poza EOG na podstawie <em>EU-US Data Privacy Framework</em> oraz Standardowych Klauzul Umownych SCC) oraz otwartych usług mapowych <strong>OpenFreeMap / OpenStreetMap</strong> i <strong>OSRM</strong>.</p>
-  <p>Aplikacja <strong>nie zawiera reklam, nie używa identyfikatora reklamowego (<code>AD_ID</code>)</strong> i nie sprzedaje danych użytkowników.</p>
-
-  <h2>4. Okres przechowywania danych (retencja)</h2>
+  <h2>3. Zewnętrzni dostawcy i bezpieczeństwo</h2>
+  <p>Wszystkie dane lecą po szyfrowanym połączeniu HTTPS/TLS do:</p>
   <ul>
-    <li>Dane konta, profil i wnioski sklepowe przechowywane są do czasu usunięcia konta przez użytkownika.</li>
-    <li>Zgłoszenia moderacyjne (UGC) i logi anty-spamowe przechowywane są maksymalnie 12 miesięcy.</li>
-    <li>Po usunięciu konta wcześniejsze opinie zostają trwale zanonimizowane (<em>„Usunięty użytkownik”</em>, <code>user_id = NULL</code>).</li>
+    <li><strong>Supabase</strong> - baza danych, logowanie i przechowywanie zdjęć,</li>
+    <li><strong>Google LLC / Firebase</strong> - opcjonalne logowanie Google i PUSH (transfer poza EOG na podstawie <em>EU-US Data Privacy Framework</em> i klauzul SCC),</li>
+    <li><strong>OpenFreeMap / OpenStreetMap, OSRM, Mapillary</strong> - otwarte mapy, trasy i opcjonalny widok ulicy.</li>
+  </ul>
+
+  <h2>4. Jak długo przechowujemy dane?</h2>
+  <ul>
+    <li>Dane konta i wnioski sklepowe - do czasu usunięcia konta.</li>
+    <li>Zgłoszenia moderacyjne i logi anty-spamowe - maksymalnie 12 miesięcy.</li>
+    <li>Po usunięciu konta publiczne opinie i zatwierdzone zdjęcia są anonimizowane (<code>user_id = NULL</code>), chyba że autor poprosi o usunięcie konkretnego zdjęcia.</li>
   </ul>
 
   <div class="card">
-    <h2 style="margin-top:0;">5. Prawa użytkownika i trwałe usunięcie konta</h2>
-    <p>Przysługuje Ci prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia, sprzeciwu, cofnięcia zgody w dowolnym momencie oraz <strong>wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (UODO, <a href="https://uodo.gov.pl">uodo.gov.pl</a>)</strong>.</p>
-    <p>Konto usuniesz natychmiast w aplikacji (<strong>Profil → Usuń konto trwale</strong>) lub zgodnie z instrukcją: <a href="account-deletion.html">Usuwanie konta Kaucjomat.GO</a>.</p>
+    <h2 style="margin-top:0;">5. Twoje prawa i usuwanie konta</h2>
+    <p>Masz prawo do dostępu, sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia danych, sprzeciwu, cofnięcia zgody oraz skargi do <strong>Prezesa UODO (<a href="https://uodo.gov.pl">uodo.gov.pl</a>)</strong>.</p>
+    <p style="margin-bottom:0;">Instrukcja usunięcia konta: <a href="account-deletion.html">Usuwanie konta Kaucjomat.GO</a>.</p>
   </div>
 
-  <p style="margin-top:20px;"><a href="terms.html">Regulamin aplikacji</a> • <a href="account-deletion.html">Usuwanie konta</a></p>
+  <p style="margin-top:18px;"><a href="terms.html">Regulamin aplikacji</a> • <a href="account-deletion.html">Usuwanie konta</a></p>
 </body>
 </html>

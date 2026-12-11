@@ -491,9 +491,9 @@ fun ProfileScreen(
             title = { Text("Polityka prywatności (RODO)") },
             text = {
                 Text(
-                    text = "Kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
-                        "Aplikacja nie wyświetla reklam i nie używa identyfikatora reklamowego (AD_ID). Opinie i zdjęcia podlegają moderacji - każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
-                        "W każdej chwili możesz trwale usunąć swoje konto w zakładce Profil („Usuń konto trwale”; opublikowane opinie są wówczas anonimizowane). Przysługuje Ci również prawo skargi do Prezesa UODO.",
+                    text = "• GPS działa tylko przy otwartej aplikacji (mapa i dystans).\n\n" +
+                        "• Zero reklam i zero śledzenia reklamowego (AD_ID). Opinie i zdjęcia są moderowane.\n\n" +
+                        "• Konto usuniesz w każdej chwili w Profilu („Usuń konto trwale”). Kontakt RODO: serafin24m@gmail.com.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
@@ -521,9 +521,9 @@ fun ProfileScreen(
             title = { Text("Regulamin i licencje") },
             text = {
                 Text(
-                    text = "Kaucjomat.GO jest niezależną aplikacją społecznościową - nie jest oficjalnie powiązana z żadną siecią handlową (Biedronka, Lidl, Kaufland, Auchan itp.).\n\n" +
-                        "Stan zapełnienia, sprawność automatów oraz statystyki kaucji mają charakter wyłącznie orientacyjny - aplikacja nie wypłaca żadnych pieniędzy.\n\n" +
-                        "Dane mapowe, trasy i opcjonalny podgląd okolicy: © OpenStreetMap contributors (licencja ODbL), OpenFreeMap, MapLibre, OSRM oraz Mapillary (CC BY-SA 4.0).",
+                    text = "• Niezależna aplikacja społecznościowa - nie jesteśmy powiązani z żadną siecią sklepów.\n\n" +
+                        "• Zapełnienie i statystyki są tylko orientacyjne - aplikacja nie wypłaca pieniędzy.\n\n" +
+                        "• Mapy, trasy i widok okolicy: © OpenStreetMap (ODbL), OpenFreeMap, MapLibre, OSRM, Mapillary (CC BY-SA 4.0).",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },

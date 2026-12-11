@@ -921,13 +921,13 @@ private fun MapillaryAttributionNote(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "Orientacyjne ujęcie ulicy z otwartych zasobów Mapillary (CC BY-SA 4.0).",
+                    text = "Ujęcie ulicy z Mapillary (CC BY-SA 4.0)",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Dodaj własne zdjęcie automatu, aby poprawić wygląd tej strony i pomóc innym znaleźć punkt.",
+                    text = "Dodaj zdjęcie automatu, aby zastąpić ten podgląd.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

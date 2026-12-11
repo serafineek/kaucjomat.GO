@@ -57,6 +57,8 @@ fun KaucjomatNavHost(
     isDarkTheme: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    pendingNotificationMachineId: Long? = null,
+    onNotificationMachineConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
@@ -85,6 +87,14 @@ fun KaucjomatNavHost(
     var favoriteMachines by remember { mutableStateOf<List<Machine>>(emptyList()) }
     var storeOwnedMachines by remember { mutableStateOf<List<Machine>>(emptyList()) }
     var requestedNavMachineId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(pendingNotificationMachineId) {
+        val targetMachineId = pendingNotificationMachineId ?: return@LaunchedEffect
+        onNotificationMachineConsumed()
+        navController.navigate(AppRoutes.machineDetails(targetMachineId)) {
+            launchSingleTop = true
+        }
+    }
 
     val applyMachineUpdate: (Machine) -> Unit = { updated ->
         areaMachines = if (areaMachines.any { it.id == updated.id }) {

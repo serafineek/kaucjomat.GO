@@ -1,6 +1,7 @@
 package com.kaucjomat.go
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -45,6 +46,7 @@ import com.kaucjomat.go.data.remote.GooglePlacePhotoResolver
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
+import com.kaucjomat.go.notifications.KaucjomatFirebaseMessagingService
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
 import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
 import com.kaucjomat.go.ui.navigation.TopLevelDestination
@@ -56,6 +58,8 @@ import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationMachineId = mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         splashScreen.setOnExitAnimationListener { splashViewProvider ->
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
         AuthSessionStore.init(applicationContext)
         LearnedPhotoCache.init(applicationContext)
         GooglePlacePhotoResolver.init(applicationContext)
+        pendingNotificationMachineId.value = extractNotificationMachineId(intent)
         enableEdgeToEdge()
         val themePrefs = getSharedPreferences("kaucjomat_settings", MODE_PRIVATE)
         setContent {
@@ -96,9 +101,26 @@ class MainActivity : ComponentActivity() {
                         isDarkTheme = dark
                         themePrefs.edit().putBoolean("dark_theme", dark).apply()
                     },
+                    pendingNotificationMachineId = pendingNotificationMachineId.value,
+                    onNotificationMachineConsumed = { pendingNotificationMachineId.value = null },
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNotificationMachineId(intent)?.let { machineId ->
+            pendingNotificationMachineId.value = machineId
+        }
+    }
+
+    private fun extractNotificationMachineId(intent: Intent?): Long? {
+        if (intent == null) return null
+        val fromExtra = intent.getLongExtra(KaucjomatFirebaseMessagingService.EXTRA_MACHINE_ID, -1L)
+        if (fromExtra > 0L) return fromExtra
+        return intent.getStringExtra("machine_id")?.toLongOrNull()?.takeIf { it > 0L }
     }
 }
 
@@ -107,13 +129,27 @@ fun KaucjomatGoApp(
     isDarkTheme: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    pendingNotificationMachineId: Long? = null,
+    onNotificationMachineConsumed: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
     val session by AppRepositories.authRepository.session.collectAsState()
-    var showStartupScreen by rememberSaveable { mutableStateOf(!isPreview) }
+    val isReturningUser = !isPreview && (
+        session.isAuthenticated ||
+            AppCompliancePrefs.isTutorialCompleted(context) ||
+            pendingNotificationMachineId != null
+        )
+    var showStartupScreen by rememberSaveable { mutableStateOf(!isPreview && !isReturningUser) }
     var showFirstLaunchTutorial by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pendingNotificationMachineId) {
+        if (pendingNotificationMachineId != null) {
+            showStartupScreen = false
+            showFirstLaunchTutorial = false
+        }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* Zgoda lub odmowa zostaje obsłużona w systemie */ }
@@ -219,6 +255,8 @@ fun KaucjomatGoApp(
                         navController = navController,
                         isDarkTheme = isDarkTheme,
                         onToggleDarkTheme = onToggleDarkTheme,
+                        pendingNotificationMachineId = pendingNotificationMachineId,
+                        onNotificationMachineConsumed = onNotificationMachineConsumed,
                         modifier = Modifier.padding(innerPadding),
                     )
                 }

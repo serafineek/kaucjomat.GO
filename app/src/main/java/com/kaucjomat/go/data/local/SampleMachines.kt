@@ -204,7 +204,7 @@ object SampleMachines {
         when (type) {
             ReportType.FULL -> SampleStoreAlerts.addAlert(
                 machineId = machineId,
-                title = "Kaucjomat pełny – wymagana obsługa",
+                title = "Kaucjomat pełny - wymagana obsługa",
                 message = "Użytkownik zgłosił przepełnienie automatu (100%).",
             )
             ReportType.FAULT -> SampleStoreAlerts.addAlert(

@@ -33,7 +33,7 @@ sealed interface PlacePhotoResolveResult {
 /**
  * Bezpieczna warstwa pobierania zdjęć lokalizacji:
  * 1. Preferowany tryb produkcyjny: wywołanie Supabase Edge Function `resolve-place-photo`
- *    (klucz `GOOGLE_PLACES_API_KEY` pozostaje wyłącznie po stronie serwera — nigdy nie trafia do APK ani do bazy).
+ *    (klucz `GOOGLE_PLACES_API_KEY` pozostaje wyłącznie po stronie serwera - nigdy nie trafia do APK ani do bazy).
  * 2. Awaryjny tryb bezpośredni: przekazuje klucz WYŁĄCZNIE w nagłówkach HTTP (`X-Goog-Api-Key`,
  *    `X-Android-Package`, `X-Android-Cert`), nigdy nie zapisuje `?key=` w URL ani w bazie,
  *    waliduje format nazwy zasobu i ogranicza rozmiar pobieranego obrazu (maks. 5 MB).

@@ -49,7 +49,7 @@ internal fun formatReviewComment(selectedTags: Set<String>, freeText: String): S
     val cleanText = freeText.trim()
     val tagsSummary = orderedTags.joinToString(" • ")
     return when {
-        tagsSummary.isNotEmpty() && cleanText.isNotEmpty() -> "$tagsSummary — $cleanText"
+        tagsSummary.isNotEmpty() && cleanText.isNotEmpty() -> "$tagsSummary - $cleanText"
         tagsSummary.isNotEmpty() -> tagsSummary
         else -> cleanText
     }

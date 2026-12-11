@@ -28,7 +28,7 @@ class SupabaseOverflowNotifier : StoreOverflowNotifier {
                 ?: "Użytkownik zgłosił przepełnienie automatu (100%)."
             return buildJsonObject {
                 put("machine_id", machineId)
-                put("title", "Kaucjomat pełny – wymagana obsługa")
+                put("title", "Kaucjomat pełny - wymagana obsługa")
                 put("message", cleanNote)
             }.toString()
         }

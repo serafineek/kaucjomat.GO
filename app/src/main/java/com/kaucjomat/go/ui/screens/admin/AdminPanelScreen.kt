@@ -307,7 +307,7 @@ fun AdminPanelScreen(
                 )
                 processingReportIds = processingReportIds - report.id
                 res.onSuccess {
-                    snackbarHostState.showSnackbar("Odrzucono zgłoszenie — treść pozostaje widoczna.")
+                    snackbarHostState.showSnackbar("Odrzucono zgłoszenie - treść pozostaje widoczna.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Nie udało się zapisać decyzji.")
                 }
@@ -639,7 +639,7 @@ private fun AdminPanelContent(
                         )
                         Text(
                             text = if (totalPending == 0) {
-                                "Wszystko ogarnięte — brak zaległych spraw"
+                                "Wszystko ogarnięte - brak zaległych spraw"
                             } else {
                                 formatPendingSummary(totalPending)
                             },

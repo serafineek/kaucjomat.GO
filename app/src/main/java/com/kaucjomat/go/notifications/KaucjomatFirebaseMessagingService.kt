@@ -27,7 +27,7 @@ class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        // onNewToken działa już na wątku roboczym FCM — czekamy z limitem czasu,
+        // onNewToken działa już na wątku roboczym FCM - czekamy z limitem czasu,
         // zanim Android zamknie usługę i wywoła onDestroy().
         // pushEnabled = null zachowuje aktualną preferencję użytkownika w bazie.
         runBlocking(Dispatchers.IO) {
@@ -41,7 +41,7 @@ class KaucjomatFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val title = message.notification?.title
             ?: message.data["title"]
-            ?: "Kaucjomat pełny – wymagana obsługa"
+            ?: "Kaucjomat pełny - wymagana obsługa"
         val body = message.notification?.body
             ?: message.data["body"]
             ?: "Sprawdź status przypisanego automatu w Panelu Sklepu."

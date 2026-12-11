@@ -36,7 +36,7 @@ class PushOverflowDispatchTest {
         val raw = SupabaseOverflowNotifier.buildOverflowPayload(machineId = 19L, note = "  ")
         val json = Json.parseToJsonElement(raw).jsonObject
         assertEquals("19", json["machine_id"]?.jsonPrimitive?.content)
-        assertEquals("Kaucjomat pełny – wymagana obsługa", json["title"]?.jsonPrimitive?.content)
+        assertEquals("Kaucjomat pełny - wymagana obsługa", json["title"]?.jsonPrimitive?.content)
         assertTrue(json["message"]?.jsonPrimitive?.content?.isNotBlank() == true)
     }
 }

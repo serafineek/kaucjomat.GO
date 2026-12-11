@@ -11,7 +11,7 @@ enum class ReportType(
     FULL(
         dbValue = "full",
         title = "Kosz pełny (100%)",
-        description = "Automat nie przyjmuje już opakowań — wyślij alert do sklepu",
+        description = "Automat nie przyjmuje już opakowań - wyślij alert do sklepu",
     ),
     FAULT(
         dbValue = "fault",

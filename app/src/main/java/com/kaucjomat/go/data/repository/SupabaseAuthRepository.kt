@@ -25,7 +25,7 @@ import kotlinx.serialization.json.put
 class SupabaseAuthRepository : AuthRepository {
     private val _session = MutableStateFlow(
         if (SupabaseClientProvider.isConfigured) {
-            // Przy skonfigurowanym Supabase nie ufamy bez weryfikacji roli z dysku — czekamy na syncSessionFromBackend()
+            // Przy skonfigurowanym Supabase nie ufamy bez weryfikacji roli z dysku - czekamy na syncSessionFromBackend()
             AuthSessionStore.loadSession()?.copy(role = UserRole.USER) ?: UserSession()
         } else {
             AuthSessionStore.loadSession() ?: UserSession()

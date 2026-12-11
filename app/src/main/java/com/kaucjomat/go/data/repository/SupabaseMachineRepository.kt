@@ -298,7 +298,7 @@ class SupabaseMachineRepository : MachineRepository {
             null
         }
 
-        // Rozróżniamy poprawny pusty wynik (emptyList) od błędu RPC (null) — brak skanowania 18,6k wierszy!
+        // Rozróżniamy poprawny pusty wynik (emptyList) od błędu RPC (null) - brak skanowania 18,6k wierszy!
         if (fastResult != null) {
             return fastResult.map { it.toDomain() }
         }

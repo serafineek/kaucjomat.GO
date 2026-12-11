@@ -66,5 +66,5 @@ internal fun polishShortMonthName(monthNumber: Int): String = when (monthNumber)
     10 -> "Paź"
     11 -> "Lis"
     12 -> "Gru"
-    else -> "—"
+    else -> "-"
 }

@@ -1285,7 +1285,7 @@ private fun AdminMachineManagementCard(
                         )
                         AdminKpiPill(
                             label = "Śr. reakcja",
-                            value = if (stats.avgEmptyingMinutes > 0) "${stats.avgEmptyingMinutes} min" else "—",
+                            value = if (stats.avgEmptyingMinutes > 0) "${stats.avgEmptyingMinutes} min" else "-",
                             modifier = Modifier.weight(1f),
                         )
                     }

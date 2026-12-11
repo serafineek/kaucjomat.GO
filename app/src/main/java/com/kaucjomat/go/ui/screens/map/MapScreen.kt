@@ -276,7 +276,7 @@ fun MapScreen(
             refreshAndCenterGps(showConfirmation = true)
         } else {
             scope.launch {
-                snackbarHostState.showSnackbar("Brak uprawnień lokalizacji — użyto widoku domyślnego")
+                snackbarHostState.showSnackbar("Brak uprawnień lokalizacji - użyto widoku domyślnego")
             }
         }
     }

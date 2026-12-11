@@ -399,7 +399,7 @@ fun ProfileScreen(
                         )
                         Column {
                             Text(
-                                text = "Dla sklepów — złóż wniosek",
+                                text = "Dla sklepów - złóż wniosek",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -420,7 +420,7 @@ fun ProfileScreen(
 
             if (session.role == UserRole.STORE) {
                 RoleShortcutCard(
-                    title = "Panel sklepu — statystyki kaucjomatu",
+                    title = "Panel sklepu - statystyki kaucjomatu",
                     subtitle = "KPI zwrotów, średni czas opróżniania i godziny szczytu",
                     icon = Icons.Outlined.BarChart,
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -441,7 +441,7 @@ fun ProfileScreen(
             }
 
             RoleShortcutCard(
-                title = "Samouczek — jak działa aplikacja?",
+                title = "Samouczek - jak działa aplikacja?",
                 subtitle = "Animowany przewodnik po mapie, zwrotach, opiniach i panelu sklepu",
                 icon = Icons.Outlined.PlayCircleOutline,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
@@ -492,7 +492,7 @@ fun ProfileScreen(
             text = {
                 Text(
                     text = "Kaucjomat.GO używa lokalizacji GPS wyłącznie wtedy, gdy aplikacja jest otwarta, aby wycentrować mapę i wskazać dystans do punktów zwrotu.\n\n" +
-                        "Aplikacja nie wyświetla reklam i nie używa identyfikatora reklamowego (AD_ID). Opinie i zdjęcia podlegają moderacji — każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
+                        "Aplikacja nie wyświetla reklam i nie używa identyfikatora reklamowego (AD_ID). Opinie i zdjęcia podlegają moderacji - każdą nieodpowiednią treść możesz zgłosić ikoną flagi.\n\n" +
                         "W każdej chwili możesz trwale usunąć swoje konto w zakładce Profil („Usuń konto trwale”; opublikowane opinie są wówczas anonimizowane). Przysługuje Ci również prawo skargi do Prezesa UODO.",
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -521,7 +521,7 @@ fun ProfileScreen(
             title = { Text("Regulamin i licencje") },
             text = {
                 Text(
-                    text = "Kaucjomat.GO jest niezależną aplikacją społecznościową — nie jest oficjalnie powiązana z żadną siecią handlową (Biedronka, Lidl, Kaufland, Auchan itp.).\n\n" +
+                    text = "Kaucjomat.GO jest niezależną aplikacją społecznościową - nie jest oficjalnie powiązana z żadną siecią handlową (Biedronka, Lidl, Kaufland, Auchan itp.).\n\n" +
                         "Stan zapełnienia oraz sprawność automatów mają charakter szacunkowy i opierają się na rzetelnych zgłoszeniach społeczności.\n\n" +
                         "Dane mapowe i trasy: © OpenStreetMap contributors (licencja ODbL), OpenFreeMap, MapLibre oraz OSRM.",
                     style = MaterialTheme.typography.bodySmall,
@@ -629,7 +629,7 @@ private fun DemoRoleSwitcherCard(
                 )
                 Column {
                     Text(
-                        text = "Tryb testowy — przełącznik ról",
+                        text = "Tryb testowy - przełącznik ról",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -1018,7 +1018,7 @@ private fun EcoImpactCard(
                     )
                     Text(
                         text = "Wyniki mają charakter wyłącznie statystyczny i orientacyjny (0,50 zł/szt.). " +
-                            "Kaucjomat.GO nie prowadzi portfela i nie wypłaca żadnych pieniędzy — " +
+                            "Kaucjomat.GO nie prowadzi portfela i nie wypłaca żadnych pieniędzy - " +
                             "zwrot kaucji odbierasz wyłącznie w sklepie lub kaucjomacie.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

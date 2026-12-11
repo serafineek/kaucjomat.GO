@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.domain.repository.UgcTargetType
 
 /**
- * Dialog zgłaszania nieodpowiednich treści użytkowników (opinii lub zdjęcia) do moderacji — wymóg Google Play UGC.
+ * Dialog zgłaszania nieodpowiednich treści użytkowników (opinii lub zdjęcia) do moderacji - wymóg Google Play UGC.
  */
 @Composable
 fun ReportContentDialog(

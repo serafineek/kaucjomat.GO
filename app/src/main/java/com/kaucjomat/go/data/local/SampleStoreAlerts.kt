@@ -36,7 +36,7 @@ object SampleStoreAlerts {
             StoreAlert(
                 id = 3L,
                 machineId = 19L,
-                title = "Kaucjomat pełny – wymagana obsługa",
+                title = "Kaucjomat pełny - wymagana obsługa",
                 message = "Użytkownik zgłosił przepełnienie automatu (100%).",
                 isResolved = false,
                 createdAtLabel = "Dzisiaj, 12:05",

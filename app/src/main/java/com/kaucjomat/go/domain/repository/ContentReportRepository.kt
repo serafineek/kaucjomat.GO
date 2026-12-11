@@ -10,7 +10,7 @@ enum class UgcTargetType(val dbValue: String) {
 }
 
 /**
- * Kontrakt zgłaszania i moderacji nieodpowiednich treści użytkowników (opinii i zdjęć) — wymóg UGC Google Play.
+ * Kontrakt zgłaszania i moderacji nieodpowiednich treści użytkowników (opinii i zdjęć) - wymóg UGC Google Play.
  */
 interface ContentReportRepository {
     suspend fun reportContent(

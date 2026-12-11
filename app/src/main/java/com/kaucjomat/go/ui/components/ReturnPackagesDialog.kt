@@ -58,7 +58,7 @@ fun ReturnPackagesDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "$machineName — na tej podstawie szacujemy bieżące zapełnienie dla innych użytkowników.",
+                    text = "$machineName - na tej podstawie szacujemy bieżące zapełnienie dla innych użytkowników.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -87,7 +87,7 @@ fun ReturnPackagesDialog(
                     },
                     enabled = !isSubmitting,
                     singleLine = true,
-                    label = { Text("Liczba opakowań (1–100)") },
+                    label = { Text("Liczba opakowań (1-100)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),

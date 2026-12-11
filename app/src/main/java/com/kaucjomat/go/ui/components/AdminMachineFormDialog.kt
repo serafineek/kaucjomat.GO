@@ -319,7 +319,7 @@ fun AdminMachineFormDialog(
                         return@Button
                     }
                     if (parsedFill == null || parsedFill !in 0..100) {
-                        localError = "Zapełnienie musi mieścić się w zakresie 0–100%."
+                        localError = "Zapełnienie musi mieścić się w zakresie 0-100%."
                         return@Button
                     }
                     if (cleanPhoto != null && !cleanPhoto.startsWith("https://")) {

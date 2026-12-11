@@ -60,7 +60,7 @@ fun ReportMachineDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "$machineName — po wysłaniu zgłoszenia status zaktualizuje się na mapie, a sklep otrzyma powiadomienie.",
+                    text = "$machineName - po wysłaniu zgłoszenia status zaktualizuje się na mapie, a sklep otrzyma powiadomienie.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

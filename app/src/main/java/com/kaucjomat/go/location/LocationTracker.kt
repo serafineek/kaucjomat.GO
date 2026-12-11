@@ -4,9 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -42,6 +46,9 @@ val POLAND_CENTER_LOCATION = UserLocation(
 private const val LOCATION_PREFS_NAME = "kaucjomat_last_location"
 private const val KEY_LAST_LAT = "last_lat"
 private const val KEY_LAST_LNG = "last_lng"
+private const val MAX_CURRENT_FIX_AGE_MS = 15_000L
+private const val MAX_FALLBACK_CACHE_AGE_MS = 15L * 60L * 1000L // 15 min
+private const val MAX_ACCEPTABLE_ACCURACY_METERS = 1_500f
 
 /**
  * Zapisuje i odczytuje ostatnią znaną pozycję GPS użytkownika między uruchomieniami aplikacji.
@@ -82,9 +89,17 @@ fun hasLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
+fun hasPreciseLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+
 /**
- * Pobiera bieżącą (lub najnowszą znaną) lokalizację GPS użytkownika przez FusedLocationProviderClient.
- * Używa wyłącznie `applicationContext`, obsługuje anulowanie oraz twardy timeout 8 s.
+ * Pobiera świeżą, wiarygodną lokalizację GPS/Wi-Fi przez FusedLocationProviderClient:
+ * 1. Najpierw wymusza świeży odczyt `CurrentLocationRequest` (maks. 15 s wieku, odrzuca niecelne > 1,5 km),
+ * 2. Jeśli telefon jest w budynku bez fixa satelitarnego, prosi o żywą aktualizację (GPS + Wi-Fi),
+ * 3. Dopiero w ostateczności sięga po `lastLocation`, i tylko jeśli ma < 15 min oraz dokładność <= 1,5 km.
  */
 class LocationTracker(context: Context) {
     private val appContext = context.applicationContext
@@ -121,21 +136,84 @@ class LocationTracker(context: Context) {
 
         val tokenSource = CancellationTokenSource()
         activeTokenSource = tokenSource
-        fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, tokenSource.token)
+
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setGranularity(Granularity.GRANULARITY_PERMISSION_LEVEL)
+            .setMaxUpdateAgeMillis(MAX_CURRENT_FIX_AGE_MS)
+            .setDurationMillis(7_000L)
+            .build()
+
+        fusedClient.getCurrentLocation(request, tokenSource.token)
             .addOnSuccessListener { location ->
-                if (location != null) {
+                if (location != null && isReasonablyAccurate(location)) {
                     onLocationResult(UserLocation(location.latitude, location.longitude))
                 } else {
-                    fetchLastKnownOrSingleUpdate(onLocationResult, onError)
+                    requestFreshLocationUpdate(onLocationResult, onError)
                 }
             }
             .addOnFailureListener {
-                fetchLastKnownOrSingleUpdate(onLocationResult, onError)
+                requestFreshLocationUpdate(onLocationResult, onError)
             }
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchLastKnownOrSingleUpdate(
+    private fun requestFreshLocationUpdate(
+        onLocationResult: (UserLocation) -> Unit,
+        onError: () -> Unit,
+    ) {
+        if (!hasLocationPermission(appContext)) {
+            onError()
+            return
+        }
+
+        val finished = AtomicBoolean(false)
+        val priority = if (hasPreciseLocationPermission(appContext)) {
+            Priority.PRIORITY_HIGH_ACCURACY
+        } else {
+            Priority.PRIORITY_BALANCED_POWER_ACCURACY
+        }
+        val request = LocationRequest.Builder(priority, 1_000L)
+            .setMinUpdateIntervalMillis(500L)
+            .setMaxUpdates(2)
+            .setDurationMillis(7_000L)
+            .build()
+
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val best = result.locations
+                    .filter { isReasonablyAccurate(it) }
+                    .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
+                    ?: result.lastLocation?.takeIf { isReasonablyAccurate(it) }
+                    ?: return
+                if (!finished.compareAndSet(false, true)) return
+                cancel()
+                onLocationResult(UserLocation(best.latitude, best.longitude))
+            }
+        }
+
+        val timeoutRunnable = Runnable {
+            if (!finished.compareAndSet(false, true)) return@Runnable
+            cancel()
+            fallbackToRecentLastLocation(onLocationResult, onError)
+        }
+
+        activeCallback = callback
+        activeTimeoutRunnable = timeoutRunnable
+        mainHandler.postDelayed(timeoutRunnable, 7_200L)
+
+        runCatching {
+            fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+        }.onFailure {
+            if (finished.compareAndSet(false, true)) {
+                cancel()
+                fallbackToRecentLastLocation(onLocationResult, onError)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fallbackToRecentLastLocation(
         onLocationResult: (UserLocation) -> Unit,
         onError: () -> Unit,
     ) {
@@ -146,58 +224,27 @@ class LocationTracker(context: Context) {
 
         fusedClient.lastLocation
             .addOnSuccessListener { location ->
-                if (location != null) {
+                if (location != null && isRecentAndAccurate(location)) {
                     onLocationResult(UserLocation(location.latitude, location.longitude))
-                } else {
-                    requestSingleLocationUpdate(onLocationResult, onError)
-                }
-            }
-            .addOnFailureListener {
-                requestSingleLocationUpdate(onLocationResult, onError)
-            }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun requestSingleLocationUpdate(
-        onLocationResult: (UserLocation) -> Unit,
-        onError: () -> Unit,
-    ) {
-        val finished = AtomicBoolean(false)
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
-            .setMaxUpdates(1)
-            .setDurationMillis(8_000L)
-            .build()
-
-        val callback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                if (!finished.compareAndSet(false, true)) return
-                cancel()
-                val loc = result.lastLocation
-                if (loc != null) {
-                    onLocationResult(UserLocation(loc.latitude, loc.longitude))
                 } else {
                     onError()
                 }
             }
-        }
-
-        val timeoutRunnable = Runnable {
-            if (!finished.compareAndSet(false, true)) return@Runnable
-            cancel()
-            onError()
-        }
-
-        activeCallback = callback
-        activeTimeoutRunnable = timeoutRunnable
-        mainHandler.postDelayed(timeoutRunnable, 8_200L)
-
-        runCatching {
-            fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
-        }.onFailure {
-            if (finished.compareAndSet(false, true)) {
-                cancel()
+            .addOnFailureListener {
                 onError()
             }
-        }
+    }
+
+    private fun isReasonablyAccurate(location: Location): Boolean {
+        if (!location.latitude.isFinite() || !location.longitude.isFinite()) return false
+        if (location.latitude == 0.0 && location.longitude == 0.0) return false
+        if (location.hasAccuracy() && location.accuracy > MAX_ACCEPTABLE_ACCURACY_METERS) return false
+        return true
+    }
+
+    private fun isRecentAndAccurate(location: Location): Boolean {
+        if (!isReasonablyAccurate(location)) return false
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+        return ageMs in 0L..MAX_FALLBACK_CACHE_AGE_MS
     }
 }

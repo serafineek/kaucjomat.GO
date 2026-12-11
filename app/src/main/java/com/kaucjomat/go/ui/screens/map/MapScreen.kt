@@ -88,6 +88,7 @@ import com.kaucjomat.go.location.LocationTracker
 import com.kaucjomat.go.location.POLAND_CENTER_LOCATION
 import com.kaucjomat.go.location.UserLocation
 import com.kaucjomat.go.location.hasLocationPermission
+import com.kaucjomat.go.location.hasPreciseLocationPermission
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
 import com.kaucjomat.go.ui.components.MachinePreviewSheet
@@ -257,10 +258,17 @@ fun MapScreen(
                 }
             },
             onError = {
-                recenterTrigger++
+                if (hasGpsFix || savedInitialLocation != null) {
+                    recenterTrigger++
+                }
                 if (showConfirmation) {
+                    val hint = if (!hasPreciseLocationPermission(context)) {
+                        "Włącz dokładną lokalizację (GPS) w ustawieniach aplikacji, aby precyzyjnie ustalić pozycję."
+                    } else {
+                        "Nie udało się jeszcze złapać sygnału GPS. Podejdź bliżej okna lub spróbuj ponownie za chwilę."
+                    }
                     scope.launch {
-                        snackbarHostState.showSnackbar("Wycentrowano mapę na domyślnej lokalizacji")
+                        snackbarHostState.showSnackbar(hint)
                     }
                 }
             },

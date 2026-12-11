@@ -8,13 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Close
@@ -42,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -63,21 +70,38 @@ fun MachinePhotoDialog(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(machine)
+    val hasPhoto = !resolvedPhotoUrl.isNullOrBlank()
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .fillMaxWidth()
+                .then(
+                    if (hasPhoto) Modifier.fillMaxHeight(0.84f)
+                    else Modifier.wrapContentHeight(),
+                ),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .then(
+                        if (hasPhoto) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        },
+                    )
                     .padding(16.dp),
             ) {
                 Row(
@@ -91,14 +115,18 @@ fun MachinePhotoDialog(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = machine.address,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (onReportPhotoClick != null && !resolvedPhotoUrl.isNullOrBlank()) {
+                    if (onReportPhotoClick != null && hasPhoto) {
                         IconButton(onClick = onReportPhotoClick) {
                             Icon(
                                 imageVector = Icons.Outlined.Flag,
@@ -117,15 +145,15 @@ fun MachinePhotoDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!resolvedPhotoUrl.isNullOrBlank()) {
+                if (hasPhoto) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         AsyncImage(
                             model = resolvedPhotoUrl,
                             contentDescription = "Zdjęcie ${machine.name}",
@@ -162,23 +190,33 @@ fun MachinePhotoDialog(
                                     translationY = offset.y,
                                 ),
                         )
-                    } else {
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(24.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.PhotoCamera,
                                 contentDescription = null,
-                                modifier = Modifier.size(52.dp),
+                                modifier = Modifier.size(48.dp),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Brak zdjęcia tego automatu",
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -192,13 +230,13 @@ fun MachinePhotoDialog(
                 }
 
                 if (onUploadPhotoClick != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onUploadPhotoClick,
                         enabled = !isUploading,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp),
                     ) {
                         if (isUploading) {
@@ -217,12 +255,12 @@ fun MachinePhotoDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (machine.photoUrl.isNullOrBlank()) {
+                                text = if (!hasPhoto) {
                                     "Dodaj zdjęcie automatu"
                                 } else {
                                     "Zmień zdjęcie automatu"
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                             )
                         }

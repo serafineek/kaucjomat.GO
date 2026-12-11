@@ -156,6 +156,7 @@ fun MachineDetailsScreen(
     var isEmptying by remember { mutableStateOf(false) }
     var showAddReviewDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
+    var authIntent by remember { mutableStateOf<String?>(null) }
     var isSubmittingReview by remember { mutableStateOf(false) }
     var ugcReportTarget by remember { mutableStateOf<Pair<UgcTargetType, Long?>?>(null) }
     var isSubmittingUgcReport by remember { mutableStateOf(false) }
@@ -358,7 +359,10 @@ fun MachineDetailsScreen(
                             showLoginPromptSnackbar(
                                 snackbarHostState = snackbarHostState,
                                 message = "Zaloguj się, aby dodać opinię o kaucjomacie.",
-                                onOpenLogin = { showAuthDialog = true },
+                                onOpenLogin = {
+                                    authIntent = "REVIEW"
+                                    showAuthDialog = true
+                                },
                             )
                         }
                     } else {
@@ -491,10 +495,20 @@ fun MachineDetailsScreen(
 
     if (showAuthDialog) {
         ConnectedAuthDialog(
-            onDismiss = { showAuthDialog = false },
-            onAuthenticated = {
+            onDismiss = {
                 showAuthDialog = false
-                showAddReviewDialog = true
+                authIntent = null
+            },
+            onAuthenticated = {
+                val pending = authIntent
+                showAuthDialog = false
+                authIntent = null
+                when (pending) {
+                    "REVIEW" -> showAddReviewDialog = true
+                    "PHOTO" -> photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                }
             },
         )
     }
@@ -512,6 +526,7 @@ fun MachineDetailsScreen(
             } else {
                 {
                     showPhotoDialog = false
+                    authIntent = "PHOTO"
                     showAuthDialog = true
                 }
             },
@@ -783,18 +798,44 @@ private fun DetailsHeroPhotoCard(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ZoomIn,
-                        contentDescription = "Powiększ lub zmień zdjęcie",
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
+                if (resolvedPhotoUrl.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AddAPhoto,
+                                contentDescription = "Dodaj zdjęcie kaucjomatu",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "Dodaj zdjęcie",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ZoomIn,
+                            contentDescription = "Powiększ lub zmień zdjęcie",
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }

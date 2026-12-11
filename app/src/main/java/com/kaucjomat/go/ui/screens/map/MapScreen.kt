@@ -1,5 +1,9 @@
 package com.kaucjomat.go.ui.screens.map
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Map
@@ -47,6 +52,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -178,6 +184,53 @@ fun MapScreen(
     var proposalError by remember { mutableStateOf<String?>(null) }
     var communityNoticeDismissed by remember(context, isPreview) {
         mutableStateOf(if (isPreview) true else AppCompliancePrefs.isCommunityNoticeDismissed(context))
+    }
+    var isOffline by remember(context, isPreview) {
+        mutableStateOf(if (isPreview) false else !hasActiveInternetConnection(context))
+    }
+    var machinesRefreshTick by remember { mutableIntStateOf(0) }
+    var hasLoadedMachinesOnce by remember { mutableStateOf(isPreview) }
+
+    DisposableEffect(context, isPreview) {
+        if (isPreview) {
+            onDispose {}
+        } else {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val wasOffline = isOffline
+                    isOffline = false
+                    if (wasOffline) {
+                        AppRepositories.machineRepository.invalidateCache()
+                        machinesRefreshTick++
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    isOffline = !hasActiveInternetConnection(context)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    val connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val wasOffline = isOffline
+                    isOffline = !connected
+                    if (wasOffline && connected) {
+                        AppRepositories.machineRepository.invalidateCache()
+                        machinesRefreshTick++
+                    }
+                }
+            }
+            val registered = runCatching {
+                cm?.registerDefaultNetworkCallback(callback)
+                cm != null
+            }.getOrDefault(false)
+            onDispose {
+                if (registered) {
+                    runCatching { cm?.unregisterNetworkCallback(callback) }
+                }
+            }
+        }
     }
 
     val session by if (isPreview) {
@@ -324,12 +377,13 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(areaReferenceLocation, isPreview) {
+    LaunchedEffect(areaReferenceLocation, machinesRefreshTick, isPreview) {
         if (!isPreview) {
             AppRepositories.machineRepository
                 .observeMachines(areaReferenceLocation)
                 .collect { loaded ->
                     areaMachines = loaded
+                    hasLoadedMachinesOnce = true
                     onMachinesLoaded(loaded)
                 }
         }
@@ -477,7 +531,49 @@ fun MapScreen(
                         }
                     },
                 )
-                if (filteredMachines.isEmpty()) {
+                if (isOffline) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shadowElevation = 3.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Brak połączenia z internetem - sprawdź sieć",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    isOffline = !hasActiveInternetConnection(context)
+                                    AppRepositories.machineRepository.invalidateCache()
+                                    machinesRefreshTick++
+                                },
+                            ) {
+                                Text(
+                                    text = "Ponów",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                    }
+                } else if (hasLoadedMachinesOnce && filteredMachines.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -903,6 +999,14 @@ private fun ActiveRouteBanner(
             }
         }
     }
+}
+
+private fun hasActiveInternetConnection(context: Context): Boolean {
+    val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return true
+    val active = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(active) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
 @Preview(showBackground = true)

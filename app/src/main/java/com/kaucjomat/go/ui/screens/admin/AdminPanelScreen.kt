@@ -135,6 +135,8 @@ fun AdminPanelScreen(
     referenceLocation: UserLocation,
     onNavigateBack: () -> Unit,
     onOpenMachineDetails: (Long) -> Unit,
+    onMachineUpdated: (Machine) -> Unit = {},
+    onMachineDeleted: (Long) -> Unit = {},
     initialTab: AdminTab = AdminTab.MODERATION,
     modifier: Modifier = Modifier,
 ) {
@@ -368,9 +370,12 @@ fun AdminPanelScreen(
             scope.launch {
                 val res = AppRepositories.machineRepository.markMachineEmptied(machine.id)
                 processingMachineIds = processingMachineIds - machine.id
-                res.onSuccess {
+                res.onSuccess { updated ->
+                    val merged = updated.copy(distanceMeters = machine.distanceMeters)
+                    remoteSearchResults = remoteSearchResults?.map { if (it.id == merged.id) merged else it }
+                    onMachineUpdated(merged)
                     refreshKey += 1
-                    snackbarHostState.showSnackbar("Oznaczono ${machine.name} jako opróżniony (0%).")
+                    snackbarHostState.showSnackbar("Zresetowano ${updated.name}: stan 0% i status Działa.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Nie udało się wyzerować automatu.")
                 }
@@ -462,21 +467,28 @@ fun AdminPanelScreen(
                     }
                     val saveResult = AppRepositories.machineRepository.upsertMachine(effectiveInput)
                     saveResult.onSuccess { savedMachine ->
+                        var finalMachine = savedMachine.copy(distanceMeters = editingMachine?.distanceMeters)
                         var photoWarning: String? = null
                         if (pickedUri != null && SupabaseClientProvider.client != null) {
                             val uploadResult = AppRepositories.photoRepository(context)
                                 .uploadMachinePhoto(savedMachine.id, pickedUri)
-                            uploadResult.onFailure { err ->
+                            uploadResult.onSuccess { uploadedUrl ->
+                                finalMachine = finalMachine.copy(photoUrl = uploadedUrl)
+                            }.onFailure { err ->
                                 photoWarning = err.message ?: "nie udało się wysłać zdjęcia"
                             }
                         }
                         isSubmittingMachine = false
                         showFormDialog = false
+                        remoteSearchResults = remoteSearchResults?.map {
+                            if (it.id == finalMachine.id) finalMachine else it
+                        }
+                        onMachineUpdated(finalMachine)
                         refreshKey += 1
                         val baseMsg = if (input.id == null) {
-                            "Dodano kaucjomat ${savedMachine.name}."
+                            "Dodano kaucjomat ${finalMachine.name}."
                         } else {
-                            "Zapisano zmiany w ${savedMachine.name}."
+                            "Zapisano zmiany w ${finalMachine.name}."
                         }
                         snackbarHostState.showSnackbar(
                             if (photoWarning != null) "$baseMsg Uwaga: $photoWarning" else baseMsg,
@@ -517,6 +529,8 @@ fun AdminPanelScreen(
                             val deleteRes = AppRepositories.machineRepository.deleteMachine(target.id)
                             isSubmittingMachine = false
                             deleteRes.onSuccess {
+                                remoteSearchResults = remoteSearchResults?.filterNot { it.id == target.id }
+                                onMachineDeleted(target.id)
                                 refreshKey += 1
                                 snackbarHostState.showSnackbar("Usunięto ${target.name}.")
                             }.onFailure { err ->
@@ -1520,7 +1534,11 @@ private fun CompactAdminMachineCard(
                     ) {
                         Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("0%", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(
+                            text = if (machine.status == MachineStatus.FAULT) "Napraw / 0%" else "0%",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
                     }
                 }
                 OutlinedButton(

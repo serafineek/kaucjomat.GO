@@ -389,7 +389,7 @@ fun ProfileScreen(
                 }
             }
 
-            if (session.role == UserRole.STORE || session.role == UserRole.ADMIN) {
+            if (session.role == UserRole.STORE) {
                 RoleShortcutCard(
                     title = "Panel sklepu — statystyki kaucjomatu",
                     subtitle = "KPI zwrotów, średni czas opróżniania i godziny szczytu",

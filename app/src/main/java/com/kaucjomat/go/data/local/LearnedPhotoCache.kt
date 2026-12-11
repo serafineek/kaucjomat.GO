@@ -78,9 +78,30 @@ object LearnedPhotoCache {
         inMemoryMissingUntil.remove(machineId)
         syncedIds.add(machineId)
         val ctx = appContext ?: return
+        runCatching {
+            val file = photoFile(ctx, machineId)
+            if (file.exists()) file.delete()
+        }
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString("$KEY_PREFIX_REMOTE$machineId", remoteUrl)
+            .remove("$KEY_PREFIX_LOCAL$machineId")
+            .remove("$KEY_PREFIX_MISSING_AT$machineId")
+            .apply()
+    }
+
+    fun clearForMachine(machineId: Long) {
+        inMemoryMissingUntil.remove(machineId)
+        syncedIds.remove(machineId)
+        val ctx = appContext ?: return
+        runCatching {
+            val file = photoFile(ctx, machineId)
+            if (file.exists()) file.delete()
+        }
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove("$KEY_PREFIX_LOCAL$machineId")
+            .remove("$KEY_PREFIX_REMOTE$machineId")
             .remove("$KEY_PREFIX_MISSING_AT$machineId")
             .apply()
     }

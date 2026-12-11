@@ -85,6 +85,32 @@ fun KaucjomatNavHost(
     var storeOwnedMachines by remember { mutableStateOf<List<Machine>>(emptyList()) }
     var requestedNavMachineId by remember { mutableStateOf<Long?>(null) }
 
+    val applyMachineUpdate: (Machine) -> Unit = { updated ->
+        areaMachines = if (areaMachines.any { it.id == updated.id }) {
+            areaMachines.map { existing ->
+                if (existing.id == updated.id) {
+                    updated.copy(distanceMeters = updated.distanceMeters ?: existing.distanceMeters)
+                } else {
+                    existing
+                }
+            }
+        } else {
+            listOf(updated) + areaMachines
+        }
+        favoriteMachines = favoriteMachines.map { existing ->
+            if (existing.id == updated.id) {
+                updated.copy(distanceMeters = updated.distanceMeters ?: existing.distanceMeters)
+            } else {
+                existing
+            }
+        }
+    }
+
+    val applyMachineDelete: (Long) -> Unit = { removedId ->
+        areaMachines = areaMachines.filterNot { it.id == removedId }
+        favoriteMachines = favoriteMachines.filterNot { it.id == removedId }
+    }
+
     LaunchedEffect(isPreview, favoriteIds, activeReferenceLocation) {
         favoriteMachines = if (isPreview) {
             areaMachines.filter { favoriteIds.contains(it.id) }
@@ -214,6 +240,8 @@ fun KaucjomatNavHost(
                     onOpenMachineDetails = { machineId ->
                         navController.navigate(AppRoutes.machineDetails(machineId))
                     },
+                    onMachineUpdated = applyMachineUpdate,
+                    onMachineDeleted = applyMachineDelete,
                 )
             }
         }
@@ -232,6 +260,8 @@ fun KaucjomatNavHost(
                     onOpenMachineDetails = { machineId ->
                         navController.navigate(AppRoutes.machineDetails(machineId))
                     },
+                    onMachineUpdated = applyMachineUpdate,
+                    onMachineDeleted = applyMachineDelete,
                 )
             }
         }
@@ -291,6 +321,7 @@ fun KaucjomatNavHost(
                                 restoreState = true
                             }
                         },
+                        onMachineUpdated = applyMachineUpdate,
                         onNavigateBack = { navController.popBackStack() },
                     )
                 }

@@ -1,5 +1,6 @@
 package com.kaucjomat.go.data.repository
 
+import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.local.distanceMetersBetween
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
@@ -407,6 +408,11 @@ class SupabaseMachineRepository : MachineRepository {
                     .decodeSingle<MachineDto>()
             }
             val saved = dto.toDomain()
+            if (saved.photoUrl.isNullOrBlank()) {
+                LearnedPhotoCache.clearForMachine(saved.id)
+            } else {
+                LearnedPhotoCache.saveRemotePhotoUrl(saved.id, saved.photoUrl)
+            }
             machinesById[saved.id] = saved
             invalidateCache()
             saved

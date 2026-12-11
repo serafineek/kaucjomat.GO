@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.remote.dto.MachineDto
 import com.kaucjomat.go.domain.repository.MachinePhotoRepository
@@ -76,6 +77,7 @@ class SupabaseMachinePhotoRepository(
                 error("Brak uprawnień do aktualizacji zdjęcia tego kaucjomatu.")
             }
 
+            LearnedPhotoCache.saveRemotePhotoUrl(machineId, publicUrl)
             AppRepositories.machineRepository.invalidateCache()
             publicUrl
         }

@@ -26,26 +26,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Recycling
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -80,16 +88,20 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.HourlyBucket
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineReview
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ReportType
+import com.kaucjomat.go.domain.model.StoreMachineStats
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.repository.UgcTargetType
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
+import com.kaucjomat.go.ui.components.AdminMachineFormDialog
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
@@ -122,6 +134,7 @@ fun MachineDetailsScreen(
     onToggleFavorite: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToMachine: (Machine) -> Unit = {},
+    onMachineUpdated: (Machine) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -154,13 +167,35 @@ fun MachineDetailsScreen(
     val visibleReviews = remember(reviews, hiddenReviewIds) {
         reviews.filterNot { hiddenReviewIds.contains(it.id) }
     }
-    var localPhotoUrl by remember(machine.id, machine.photoUrl) { mutableStateOf(machine.photoUrl) }
-    val displayedMachine = remember(machine, localPhotoUrl) {
-        machine.copy(photoUrl = localPhotoUrl)
+    var displayedMachine by remember(machine.id) { mutableStateOf(machine) }
+    LaunchedEffect(machine) {
+        displayedMachine = machine
     }
+    var showAdminEditDialog by remember { mutableStateOf(false) }
+    var isSavingAdminEdit by remember { mutableStateOf(false) }
+    var adminEditError by remember { mutableStateOf<String?>(null) }
+    var adminStats by remember(machine.id) { mutableStateOf<StoreMachineStats?>(null) }
+    var isLoadingAdminStats by remember { mutableStateOf(false) }
+    var adminStatsError by remember { mutableStateOf<String?>(null) }
+    var adminStatsRefreshTick by remember { mutableIntStateOf(0) }
+
+    val isAdmin = session.isAuthenticated && session.role == UserRole.ADMIN
     val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
-    val averageRating = remember(visibleReviews, machine.ratingAvg) {
-        if (visibleReviews.isNotEmpty()) visibleReviews.map { it.rating }.average() else machine.ratingAvg
+    val averageRating = remember(visibleReviews, displayedMachine.ratingAvg) {
+        if (visibleReviews.isNotEmpty()) visibleReviews.map { it.rating }.average() else displayedMachine.ratingAvg
+    }
+
+    LaunchedEffect(displayedMachine.id, isAdmin, adminStatsRefreshTick, isPreview) {
+        if (isPreview || !isAdmin) return@LaunchedEffect
+        isLoadingAdminStats = true
+        adminStatsError = null
+        val statsRes = AppRepositories.storeStatsRepository.loadStoreStats(displayedMachine.id)
+        isLoadingAdminStats = false
+        statsRes.onSuccess { loaded ->
+            adminStats = loaded
+        }.onFailure { err ->
+            adminStatsError = err.message ?: "Nie udało się pobrać statystyk kaucjomatu."
+        }
     }
 
     LaunchedEffect(machine.id, reviewsRefreshTick, isPreview) {
@@ -179,10 +214,12 @@ fun MachineDetailsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         isUploadingPhoto = true
         scope.launch {
-            val result = AppRepositories.photoRepository(context).uploadMachinePhoto(machine.id, uri)
+            val result = AppRepositories.photoRepository(context).uploadMachinePhoto(displayedMachine.id, uri)
             isUploadingPhoto = false
             result.onSuccess { uploadedUrl ->
-                localPhotoUrl = uploadedUrl
+                val updated = displayedMachine.copy(photoUrl = uploadedUrl)
+                displayedMachine = updated
+                onMachineUpdated(updated)
                 snackbarHostState.showSnackbar("Zaktualizowano zdjęcie kaucjomatu")
             }.onFailure { err ->
                 snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zdjęcia")
@@ -201,7 +238,7 @@ fun MachineDetailsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = machine.storeName,
+                            text = displayedMachine.storeName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -213,7 +250,7 @@ fun MachineDetailsScreen(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Text(
-                                text = machine.code,
+                                text = displayedMachine.code,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -275,14 +312,36 @@ fun MachineDetailsScreen(
             DetailsQuickMetricsRow(
                 machine = displayedMachine,
                 averageRating = averageRating,
-                reviewsCount = reviews.size.coerceAtLeast(machine.ratingCount),
+                reviewsCount = reviews.size.coerceAtLeast(displayedMachine.ratingCount),
             )
 
             DetailsFillLevelCard(machine = displayedMachine)
 
+            if (isAdmin) {
+                AdminMachineManagementCard(
+                    machine = displayedMachine,
+                    stats = adminStats,
+                    isLoadingStats = isLoadingAdminStats,
+                    statsError = adminStatsError,
+                    isEmptying = isEmptying,
+                    isUploadingPhoto = isUploadingPhoto,
+                    onRefreshStats = { adminStatsRefreshTick++ },
+                    onResetClick = { showEmptyConfirm = true },
+                    onEditClick = {
+                        adminEditError = null
+                        showAdminEditDialog = true
+                    },
+                    onChangePhotoClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                )
+            }
+
             DetailsActionGrid(
                 machine = displayedMachine,
-                isStaff = session.role == UserRole.STORE || session.role == UserRole.ADMIN,
+                isStaff = session.role == UserRole.STORE,
                 isEmptying = isEmptying,
                 onReturnClick = { showReturnDialog = true },
                 onReportFullClick = { reportDialogType = ReportType.FULL },
@@ -340,6 +399,20 @@ fun MachineDetailsScreen(
                     isSubmittingReturn = false
                     result.onSuccess { updatedPct ->
                         showReturnDialog = false
+                        val nextStatus = when {
+                            displayedMachine.status == MachineStatus.FAULT -> MachineStatus.FAULT
+                            updatedPct >= 100 -> MachineStatus.FULL
+                            updatedPct >= 80 -> MachineStatus.ALMOST_FULL
+                            else -> MachineStatus.WORKING
+                        }
+                        val updated = displayedMachine.copy(
+                            fillPct = updatedPct,
+                            status = nextStatus,
+                            lastEstimatedLabel = "Przed chwilą",
+                        )
+                        displayedMachine = updated
+                        onMachineUpdated(updated)
+                        if (isAdmin) adminStatsRefreshTick++
                         snackbarHostState.showSnackbar(
                             "Zapisano +$itemsCount szt. • szacowane zapełnienie: $updatedPct%",
                         )
@@ -368,6 +441,14 @@ fun MachineDetailsScreen(
                     isSubmittingReport = false
                     result.onSuccess {
                         reportDialogType = null
+                        val updated = if (type == ReportType.FULL) {
+                            displayedMachine.copy(status = MachineStatus.FULL, fillPct = 100)
+                        } else {
+                            displayedMachine.copy(status = MachineStatus.FAULT)
+                        }
+                        displayedMachine = updated
+                        onMachineUpdated(updated)
+                        if (isAdmin) adminStatsRefreshTick++
                         val msg = if (type == ReportType.FULL) {
                             "Zgłoszono przepełnienie automatu (100%)"
                         } else {
@@ -490,23 +571,76 @@ fun MachineDetailsScreen(
 
     if (showEmptyConfirm) {
         EmptyMachineConfirmationDialog(
-            machineName = machine.name,
+            machineName = displayedMachine.name,
             isEmptying = isEmptying,
             onDismiss = { showEmptyConfirm = false },
             onConfirm = {
                 showEmptyConfirm = false
                 isEmptying = true
                 scope.launch {
-                    val result = AppRepositories.machineRepository.markMachineEmptied(machine.id)
+                    val result = AppRepositories.machineRepository.markMachineEmptied(displayedMachine.id)
                     isEmptying = false
                     result.onSuccess { updated ->
+                        val merged = updated.copy(distanceMeters = displayedMachine.distanceMeters)
+                        displayedMachine = merged
+                        onMachineUpdated(merged)
+                        if (isAdmin) adminStatsRefreshTick++
                         snackbarHostState.showSnackbar(
-                            "Oznaczono ${updated.name} jako opróżniony (0%).",
+                            "Zresetowano ${updated.name}: stan 0% i status Działa.",
                         )
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar(
-                            err.message ?: "Nie udało się oznaczyć opróżnienia.",
+                            err.message ?: "Nie udało się zresetować stanu kaucjomatu.",
                         )
+                    }
+                }
+            },
+        )
+    }
+
+    if (showAdminEditDialog && isAdmin) {
+        AdminMachineFormDialog(
+            initialMachine = displayedMachine,
+            isSubmitting = isSavingAdminEdit,
+            errorMessage = adminEditError,
+            onDismiss = { showAdminEditDialog = false },
+            onSubmit = { input, pickedUri ->
+                if (isSavingAdminEdit) return@AdminMachineFormDialog
+                isSavingAdminEdit = true
+                adminEditError = null
+                scope.launch {
+                    val effectiveInput = if (pickedUri != null && SupabaseClientProvider.client == null) {
+                        input.copy(photoUrl = pickedUri.toString())
+                    } else {
+                        input
+                    }
+                    val saveResult = AppRepositories.machineRepository.upsertMachine(effectiveInput)
+                    saveResult.onSuccess { savedMachine ->
+                        var finalMachine = savedMachine.copy(distanceMeters = displayedMachine.distanceMeters)
+                        var photoWarning: String? = null
+                        if (pickedUri != null && SupabaseClientProvider.client != null) {
+                            val uploadRes = AppRepositories.photoRepository(context)
+                                .uploadMachinePhoto(savedMachine.id, pickedUri)
+                            uploadRes.onSuccess { uploadedUrl ->
+                                finalMachine = finalMachine.copy(photoUrl = uploadedUrl)
+                            }.onFailure { err ->
+                                photoWarning = err.message ?: "nie udało się wysłać zdjęcia"
+                            }
+                        }
+                        isSavingAdminEdit = false
+                        showAdminEditDialog = false
+                        displayedMachine = finalMachine
+                        onMachineUpdated(finalMachine)
+                        adminStatsRefreshTick++
+                        val msg = if (photoWarning != null) {
+                            "Zapisano zmiany. Uwaga: $photoWarning"
+                        } else {
+                            "Zapisano zmiany w ${finalMachine.name}."
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }.onFailure { err ->
+                        isSavingAdminEdit = false
+                        adminEditError = err.message ?: "Nie udało się zapisać zmian."
                     }
                 }
             },
@@ -964,6 +1098,331 @@ private fun ActionGridTile(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun AdminMachineManagementCard(
+    machine: Machine,
+    stats: StoreMachineStats?,
+    isLoadingStats: Boolean,
+    statsError: String?,
+    isEmptying: Boolean,
+    isUploadingPhoto: Boolean,
+    onRefreshStats: () -> Unit,
+    onResetClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onChangePhotoClick: () -> Unit,
+) {
+    val alreadyClean = machine.fillPct == 0 && machine.status == MachineStatus.WORKING
+    val isFault = machine.status == MachineStatus.FAULT
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Zarządzanie i statystyki (Admin)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                IconButton(
+                    onClick = onRefreshStats,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "Odśwież statystyki",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            // Główna akcja resetu 0% / wyłączenia awarii
+            Button(
+                onClick = onResetClick,
+                enabled = !isEmptying && !alreadyClean,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                if (isEmptying) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = when {
+                        isEmptying -> "Resetowanie stanu..."
+                        isFault -> "Wyłącz awarię i zresetuj do 0%"
+                        alreadyClean -> "Automat sprawny i pusty (0%)"
+                        else -> "Resetuj stan do 0% (Działa)"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            // Edycja danych i bezpośrednia zmiana zdjęcia
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Edytuj dane", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onChangePhotoClick,
+                    enabled = !isUploadingPhoto,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    if (isUploadingPhoto) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.AddAPhoto,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isUploadingPhoto) "Wysyłanie..." else "Zmień zdjęcie", maxLines = 1)
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            // Sekcja statystyk kaucjomatu (KPI + wykres godzin szczytu)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BarChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Statystyki kaucjomatu",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            when {
+                isLoadingStats && stats == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    }
+                }
+                stats != null -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AdminKpiPill(
+                            label = "Dzisiaj",
+                            value = "${stats.todayCount} szt.",
+                            modifier = Modifier.weight(1f),
+                        )
+                        AdminKpiPill(
+                            label = "Miesiąc",
+                            value = "${stats.monthCount} szt.",
+                            modifier = Modifier.weight(1f),
+                        )
+                        AdminKpiPill(
+                            label = "Śr. reakcja",
+                            value = if (stats.avgEmptyingMinutes > 0) "${stats.avgEmptyingMinutes} min" else "—",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (stats.hourlyBuckets.isNotEmpty()) {
+                        AdminPeakHoursMiniChart(
+                            buckets = stats.hourlyBuckets,
+                            peakHourLabel = stats.peakHourLabel,
+                        )
+                    }
+                }
+                !statsError.isNullOrBlank() -> {
+                    Text(
+                        text = statsError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminKpiPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminPeakHoursMiniChart(
+    buckets: List<HourlyBucket>,
+    peakHourLabel: String?,
+) {
+    val maxVal = (buckets.maxOfOrNull { it.itemsCount } ?: 0).coerceAtLeast(1)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Godziny szczytu (30 dni)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (peakHourLabel != null) {
+                    Text(
+                        text = "Szczyt: $peakHourLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(74.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                buckets.forEach { bucket ->
+                    val fraction = (bucket.itemsCount.toFloat() / maxVal.toFloat()).coerceIn(0.08f, 1f)
+                    val isPeak = bucket.hourLabel == peakHourLabel && bucket.itemsCount > 0
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        if (bucket.itemsCount > 0) {
+                            Text(
+                                text = bucket.itemsCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isPeak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.65f)
+                                .height((36.dp * fraction).coerceAtLeast(5.dp))
+                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                .background(
+                                    if (isPeak) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                    },
+                                ),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = bucket.hourLabel.substringBefore(":"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }

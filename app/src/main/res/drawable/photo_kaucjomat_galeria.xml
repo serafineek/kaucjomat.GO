@@ -1,15 +1,38 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <!-- Tło galerii / punktu miejskiego -->
-    <path android:fillColor="#F1F8E9" android:pathData="M0,0h120v120h-120z" />
-    <path android:fillColor="#1B6D3D" android:pathData="M0,0h120v26h-120z" />
-    <!-- Punkt kaucjomatu w galerii -->
-    <path android:fillColor="#33691E" android:pathData="M24,34h72v78H24z" />
-    <path android:fillColor="#F9FBE7" android:pathData="M30,40h60v66H30z" />
-    <path android:fillColor="#1B6D3D" android:pathData="M36,48h24v16H36z" />
-    <path android:fillColor="#212121" android:pathData="M66,46h18v18H66z" />
-    <path android:fillColor="#A3F5B8" android:pathData="M36,74h48v22H36z" />
+    android:width="240dp"
+    android:height="150dp"
+    android:viewportWidth="240"
+    android:viewportHeight="150">
+    <!-- Czyste ekologiczne tło kaucjomatu (bez znaków towarowych marek) -->
+    <path android:fillColor="#14532D" android:pathData="M0,0h240v150h-240z" />
+    <path android:fillColor="#15803D" android:pathData="M0,0 L240,0 L240,104 L0,136 Z" />
+    <path android:fillColor="#4ADE80" android:fillAlpha="0.12" android:pathData="M196,28 m-42,0 a42,42 0 1,0 84,0 a42,42 0 1,0 -84,0" />
+    <path android:fillColor="#BBF7D0" android:fillAlpha="0.10" android:pathData="M34,116 m-48,0 a48,48 0 1,0 96,0 a48,48 0 1,0 -96,0" />
+
+    <!-- Obudowa kaucjomatu -->
+    <path android:fillColor="#0F172A" android:fillAlpha="0.92" android:pathData="M78,18 L162,18 Q170,18 170,26 L170,126 Q170,134 162,134 L78,134 Q70,134 70,126 L70,26 Q70,18 78,18 Z" />
+    <path android:fillColor="#1E293B" android:pathData="M82,23 L158,23 Q164,23 164,29 L164,123 Q164,129 158,129 L82,129 Q76,129 76,123 L76,29 Q76,23 82,23 Z" />
+
+    <!-- Górny pasek statusu -->
+    <path android:fillColor="#22C55E" android:fillAlpha="0.24" android:pathData="M84,29 L156,29 Q159,29 159,32 L159,41 Q159,44 156,44 L84,44 Q81,44 81,41 L81,32 Q81,29 84,29 Z" />
+    <path android:fillColor="#4ADE80" android:pathData="M90,36.5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <path android:fillColor="#BBF7D0" android:pathData="M98,34.5 L134,34.5 Q136,34.5 136,36.5 Q136,38.5 134,38.5 L98,38.5 Q96,38.5 96,36.5 Q96,34.5 98,34.5 Z" />
+
+    <!-- Otwór wrzutowy na butelki i puszki -->
+    <path android:fillColor="#0F172A" android:strokeColor="#4ADE80" android:strokeWidth="2.5" android:pathData="M101,72 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0" />
+    <path android:fillColor="#22C55E" android:fillAlpha="0.35" android:pathData="M101,72 m-7.5,0 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0" />
+
+    <!-- Ekran dotykowy -->
+    <path android:fillColor="#020617" android:strokeColor="#38BDF8" android:strokeWidth="1.2" android:pathData="M126,56 L154,56 Q158,56 158,60 L158,86 Q158,90 154,90 L126,90 Q122,90 122,86 L122,60 Q122,56 126,56 Z" />
+    <path android:fillColor="#4ADE80" android:pathData="M127,63 L149,63 Q151,63 151,65 Q151,67 149,67 L127,67 Q125,67 125,65 Q125,63 127,63 Z" />
+    <path android:fillColor="#94A3B8" android:pathData="M127,71 L143,71 Q145,71 145,73 Q145,75 143,75 L127,75 Q125,75 125,73 Q125,71 127,71 Z" />
+    <path android:fillColor="#22C55E" android:pathData="M127,79 L151,79 Q153,79 153,81.5 Q153,84 151,84 L127,84 Q125,84 125,81.5 Q125,79 127,79 Z" />
+
+    <!-- Drukarka bonu kaucji -->
+    <path android:fillColor="#0F172A" android:pathData="M128,98 L152,98 Q154,98 154,100 L154,104 Q154,106 152,106 L128,106 Q126,106 126,104 L126,100 Q126,98 128,98 Z" />
+    <path android:fillColor="#F8FAFC" android:pathData="M133,101 L147,101 L147,112 L133,112 Z" />
+
+    <!-- Dolny panel eko -->
+    <path android:fillColor="#14532D" android:pathData="M85,98 L117,98 Q120,98 120,101 L120,116 Q120,119 117,119 L85,119 Q82,119 82,116 L82,101 Q82,98 85,98 Z" />
+    <path android:strokeColor="#86EFAC" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M96,109 L101,103 L106,109 M101,103 L101,114" />
 </vector>

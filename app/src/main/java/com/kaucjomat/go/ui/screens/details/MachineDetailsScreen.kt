@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.ResolvedMachinePhoto
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.HourlyBucket
@@ -118,7 +119,7 @@ import com.kaucjomat.go.ui.theme.machineStatusStyle
 import com.kaucjomat.go.ui.util.MachinePhotoFallback
 import com.kaucjomat.go.ui.util.formatDistanceWithWalkTime
 import com.kaucjomat.go.ui.util.openExternalNavigation
-import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
+import com.kaucjomat.go.ui.util.rememberResolvedMachinePhoto
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -181,7 +182,7 @@ fun MachineDetailsScreen(
     var adminStatsRefreshTick by remember { mutableIntStateOf(0) }
 
     val isAdmin = session.isAuthenticated && session.role == UserRole.ADMIN
-    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(displayedMachine)
+    val resolvedPhoto = rememberResolvedMachinePhoto(displayedMachine)
     val averageRating = remember(visibleReviews, displayedMachine.ratingAvg) {
         if (visibleReviews.isNotEmpty()) visibleReviews.map { it.rating }.average() else displayedMachine.ratingAvg
     }
@@ -321,7 +322,7 @@ fun MachineDetailsScreen(
         ) {
             DetailsHeroPhotoCard(
                 machine = displayedMachine,
-                resolvedPhotoUrl = resolvedPhotoUrl,
+                resolvedPhoto = resolvedPhoto,
                 onPhotoClick = { showPhotoDialog = true },
             )
 
@@ -682,12 +683,14 @@ fun MachineDetailsScreen(
 @Composable
 private fun DetailsHeroPhotoCard(
     machine: Machine,
-    resolvedPhotoUrl: String?,
+    resolvedPhoto: ResolvedMachinePhoto,
     onPhotoClick: () -> Unit,
 ) {
     val statusStyle = machineStatusStyle(machine.status)
     val fallbackRes = MachinePhotoFallback.drawableResFor(machine)
-    val imageModel: Any = resolvedPhotoUrl?.takeIf { it.isNotBlank() } ?: fallbackRes
+    val resolvedPhotoUrl = resolvedPhoto.url?.takeIf { it.isNotBlank() }
+    val imageModel: Any = resolvedPhotoUrl ?: fallbackRes
+    val needsCommunityPhoto = resolvedPhotoUrl == null || resolvedPhoto.isMapillaryPreview
 
     Card(
         onClick = onPhotoClick,
@@ -783,6 +786,23 @@ private fun DetailsHeroPhotoCard(
                 }
             }
 
+            if (resolvedPhoto.isMapillaryPreview && !resolvedPhoto.attribution.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 14.dp, top = 50.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.62f),
+                ) {
+                    Text(
+                        text = resolvedPhoto.attribution,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -814,7 +834,7 @@ private fun DetailsHeroPhotoCard(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                if (resolvedPhotoUrl.isNullOrBlank()) {
+                if (needsCommunityPhoto) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),

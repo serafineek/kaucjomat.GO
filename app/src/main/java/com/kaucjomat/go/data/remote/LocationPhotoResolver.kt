@@ -7,32 +7,49 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Rozwiązuje adres zdjęcia dla kaucjomatu dopiero w momencie otwarcia/wyszukania punktu:
- * 1. Zapisane zdjęcie z bazy Supabase (`machine.photoUrl`),
- * 2. Zapisane lokalnie „nauczone” zdjęcie na urządzeniu,
- * 3. Bezpieczne pobranie przez Edge Function `resolve-place-photo` (lub bezpieczny fallback bez `?key=`),
- *    z deduplikacją współbieżnych zapytań i izolacją anulowania wywołującego.
+ * Rozwiązane zdjęcie kaucjomatu wraz z informacją, czy jest to podgląd okolicy z Mapillary (CC BY-SA).
+ */
+data class ResolvedMachinePhoto(
+    val url: String? = null,
+    val isMapillaryPreview: Boolean = false,
+    val attribution: String? = null,
+)
+
+/**
+ * Rozwiązuje adres zdjęcia dla kaucjomatu w 3-stopniowej hierarchii:
+ * 1. Zatwierdzone zdjęcie z bazy Supabase (`machine.photoUrl` - społeczność / admin),
+ * 2. Zapisane lokalnie zdjęcie w cache urządzenia,
+ * 3. Legalny podgląd okolicy z Mapillary (CC BY-SA 4.0) przez Edge Function `resolve-place-photo`
+ *    (wyłącznie jako fallback, bez trwałego kopiowania do bazy).
  */
 object LocationPhotoResolver {
 
     private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inFlight = ConcurrentHashMap<Long, Deferred<String?>>()
+    private val inFlight = ConcurrentHashMap<Long, Deferred<ResolvedMachinePhoto>>()
 
-    suspend fun resolveForMachine(machine: Machine): String? {
-        machine.photoUrl?.takeIf { it.isNotBlank() && !it.contains("key=") }?.let { return it }
+    suspend fun resolveForMachine(machine: Machine): String? =
+        resolvePhotoDetailsForMachine(machine).url
 
-        LearnedPhotoCache.getLearnedPhotoUri(machine.id)?.let { return it }
+    suspend fun resolvePhotoDetailsForMachine(machine: Machine): ResolvedMachinePhoto {
+        machine.photoUrl?.takeIf { it.isNotBlank() && !it.contains("key=") }?.let {
+            return ResolvedMachinePhoto(url = it, isMapillaryPreview = false, attribution = null)
+        }
 
-        if (LearnedPhotoCache.isKnownMissing(machine.id)) return null
+        LearnedPhotoCache.getLearnedPhotoUri(machine.id)?.let {
+            return ResolvedMachinePhoto(url = it, isMapillaryPreview = false, attribution = null)
+        }
+
+        if (LearnedPhotoCache.isKnownMissing(machine.id)) {
+            return ResolvedMachinePhoto()
+        }
 
         val deferred = inFlight.computeIfAbsent(machine.id) {
             resolverScope.async {
                 try {
-                    resolveAndLearnUncached(machine)
+                    resolveUncached(machine)
                 } finally {
                     inFlight.remove(machine.id)
                 }
@@ -41,7 +58,7 @@ object LocationPhotoResolver {
         return deferred.await()
     }
 
-    private suspend fun resolveAndLearnUncached(machine: Machine): String? {
+    private suspend fun resolveUncached(machine: Machine): ResolvedMachinePhoto {
         val result = GooglePlacePhotoResolver.resolvePhoto(
             storeName = machine.storeName,
             address = machine.address,
@@ -53,33 +70,31 @@ object LocationPhotoResolver {
         return when (result) {
             is PlacePhotoResolveResult.RemoteStorageUrl -> {
                 LearnedPhotoCache.saveRemotePhotoUrl(machine.id, result.url)
-                result.url
+                ResolvedMachinePhoto(url = result.url, isMapillaryPreview = false, attribution = null)
             }
 
-            is PlacePhotoResolveResult.ResourceName -> {
-                val bytes = GooglePlacePhotoResolver.downloadPhotoBytesForResource(result.resourceName)
-                    ?: return null
-                val savedLocalUri = LearnedPhotoCache.saveLearnedPhoto(machine.id, bytes)
-                // Synchronizacja do chmury w tle, bez blokowania wyświetlenia zdjęcia w UI
-                resolverScope.launch {
-                    LearnedPhotoCache.syncLearnedPhotoToSupabase(machine.id, bytes)
-                }
-                savedLocalUri
+            is PlacePhotoResolveResult.MapillaryStreetViewUrl -> {
+                // Podgląd ulicy z Mapillary jest trzymany wyłącznie tymczasowo w pamięci (bez nadpisywania bazy)
+                ResolvedMachinePhoto(
+                    url = result.url,
+                    isMapillaryPreview = true,
+                    attribution = result.attribution,
+                )
             }
 
             PlacePhotoResolveResult.ConfirmedNotFound -> {
                 LearnedPhotoCache.markKnownMissing(machine.id)
-                null
+                ResolvedMachinePhoto()
             }
 
-            // Błąd sieci lub limit -> NIE zatruwamy 30-dniowego cache negatywnego
+            is PlacePhotoResolveResult.ResourceName,
             PlacePhotoResolveResult.QuotaOrCircuitBlocked,
-            PlacePhotoResolveResult.TransientError -> null
+            PlacePhotoResolveResult.TransientError -> ResolvedMachinePhoto()
         }
     }
 
     /**
-     * Pobiera bezpieczny, publiczny URL zdjęcia podglądu (Supabase Storage) bez żadnego klucza API w adresie.
+     * Pobiera opcjonalny podgląd okolicy (Mapillary CC BY-SA) dla formularza propozycji nowego punktu.
      */
     suspend fun resolveProposalPreviewUrl(
         storeName: String,
@@ -97,6 +112,7 @@ object LocationPhotoResolver {
             )
         ) {
             is PlacePhotoResolveResult.RemoteStorageUrl -> result.url
+            is PlacePhotoResolveResult.MapillaryStreetViewUrl -> result.url
             else -> null
         }
     }

@@ -1,5 +1,6 @@
-// Supabase Edge Function: bezpieczne pobieranie i zapisywanie zdjęcia lokalizacji z Google Places API.
-// Klucz GOOGLE_PLACES_API_KEY pozostaje wyłącznie po stronie serwera (nigdy nie trafia do APK ani do bazy).
+// Supabase Edge Function: legalny, darmowy podgląd okolicy punktu z Mapillary (CC BY-SA 4.0)
+// używany WYŁĄCZNIE jako fallback, gdy kaucjomat nie ma jeszcze zatwierdzonego zdjęcia społeczności.
+// Token MAPILLARY_CLIENT_TOKEN pozostaje wyłącznie po stronie serwera.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -11,8 +12,19 @@ interface ResolvePhotoPayload {
   longitude?: number;
 }
 
-const PHOTO_RESOURCE_REGEX = /^places\/[A-Za-z0-9_.-]+\/photos\/[A-Za-z0-9_.-]+$/;
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+interface MapillaryImage {
+  id: string;
+  thumb_1024_url?: string;
+  thumb_256_url?: string;
+  compass_angle?: number;
+  is_pano?: boolean;
+  computed_geometry?: {
+    type?: string;
+    coordinates?: [number, number]; // [lng, lat]
+  };
+}
+
+const MAPILLARY_ATTRIBUTION = "Widok okolicy • Mapillary (CC BY-SA)";
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
@@ -21,159 +33,200 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const googleApiKey = (Deno.env.get("GOOGLE_PLACES_API_KEY") ?? "").trim();
-
-    if (!googleApiKey) {
-      return jsonResponse({ status: "unavailable", photo_url: null });
-    }
-
-    // Wymagaj zalogowanego użytkownika (chroni budżet Google Places przed anonimowym nadużyciem)
-    const authHeader = req.headers.get("Authorization") ?? "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
-    }
-
-    const userClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const { data: userData, error: userError } = await userClient.auth.getUser();
-    if (userError || !userData?.user) {
-      return jsonResponse({ error: "Unauthorized." }, 401);
-    }
+    const mapillaryToken = (Deno.env.get("MAPILLARY_CLIENT_TOKEN") ?? "").trim();
 
     const payload: ResolvePhotoPayload = await req.json();
     const machineId = payload.machine_id != null ? Number(payload.machine_id) : null;
-    const storeName = String(payload.store_name ?? "").trim().slice(0, 120);
-    const address = String(payload.address ?? "").trim().slice(0, 200);
     const latitude = Number(payload.latitude);
     const longitude = Number(payload.longitude);
 
     if (
-      !storeName ||
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
-      latitude < -90 ||
-      latitude > 90 ||
-      longitude < -180 ||
-      longitude > 180
+      latitude < 48.5 ||
+      latitude > 55.2 ||
+      longitude < 13.8 ||
+      longitude > 24.6
     ) {
       return jsonResponse({ error: "Invalid request parameters." }, 400);
     }
 
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
-
-    // Jeśli maszyna ma już zapisane zdjęcie w bazie, zwróć je bez ponownego pytania Google
-    if (machineId != null && Number.isInteger(machineId) && machineId > 0) {
+    // 1. Priorytet 1: jeśli kaucjomat ma już zatwierdzone zdjęcie społeczności/admina w bazie, zwróć je
+    if (
+      supabaseUrl &&
+      serviceRoleKey &&
+      machineId != null &&
+      Number.isInteger(machineId) &&
+      machineId > 0
+    ) {
+      const adminClient = createClient(supabaseUrl, serviceRoleKey);
       const { data: existing } = await adminClient
         .from("machines")
         .select("id, photo_url")
         .eq("id", machineId)
         .maybeSingle();
 
-      if (existing?.photo_url && String(existing.photo_url).startsWith("https://")) {
-        return jsonResponse({ status: "found", photo_url: existing.photo_url });
+      const existingUrl = existing?.photo_url ? String(existing.photo_url).trim() : "";
+      if (existingUrl.startsWith("https://") && !existingUrl.includes("key=")) {
+        return jsonResponse({
+          status: "found",
+          photo_url: existingUrl,
+          source: "community",
+          attribution: null,
+        });
       }
     }
 
-    // 1. Zapytanie do Google Places API (New) — klucz nigdy nie opuszcza serwera
-    const textQuery = address ? `${storeName} ${address}` : storeName;
-    const searchRes = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": googleApiKey,
-        "X-Goog-FieldMask": "places.photos.name",
-      },
-      body: JSON.stringify({
-        textQuery,
-        maxResultCount: 1,
-        locationBias: {
-          circle: {
-            center: { latitude, longitude },
-            radius: 350.0,
-          },
-        },
-      }),
-    });
+    // 2. Priorytet 2: legalny podgląd ulicy z Mapillary (CC BY-SA 4.0) - bez kopiowania na serwer
+    if (!mapillaryToken) {
+      return jsonResponse({ status: "unavailable", photo_url: null });
+    }
 
-    if (searchRes.status === 429 || searchRes.status === 403) {
+    // Najpierw wąski promień ~65 m; jeśli brak zdjęć, rozszerzamy do ~130 m
+    let images = await queryMapillaryImages(latitude, longitude, 0.0006, 0.0010, mapillaryToken);
+    if (images === "rate_limited") {
       return jsonResponse({ status: "quota_blocked", photo_url: null });
     }
-    if (!searchRes.ok) {
+    if (images === "error") {
       return jsonResponse({ status: "transient_error", photo_url: null });
     }
 
-    const searchJson = await searchRes.json();
-    const photoResourceName = String(searchJson?.places?.[0]?.photos?.[0]?.name ?? "");
-    if (!photoResourceName) {
-      return jsonResponse({ status: "not_found", photo_url: null });
-    }
-    if (!PHOTO_RESOURCE_REGEX.test(photoResourceName)) {
-      return jsonResponse({ status: "not_found", photo_url: null });
-    }
-
-    // 2. Pobranie samych bajtów obrazu z /media (klucz w nagłówku)
-    const mediaRes = await fetch(
-      `https://places.googleapis.com/v1/${photoResourceName}/media?maxWidthPx=640`,
-      {
-        headers: { "X-Goog-Api-Key": googleApiKey },
-        redirect: "follow",
-      },
-    );
-    if (!mediaRes.ok) {
-      return jsonResponse({ status: "transient_error", photo_url: null });
+    if (images.length === 0) {
+      const wider = await queryMapillaryImages(latitude, longitude, 0.0012, 0.0020, mapillaryToken);
+      if (wider === "rate_limited") {
+        return jsonResponse({ status: "quota_blocked", photo_url: null });
+      }
+      if (wider === "error") {
+        return jsonResponse({ status: "transient_error", photo_url: null });
+      }
+      images = wider;
     }
 
-    const contentType = (mediaRes.headers.get("content-type") ?? "image/jpeg").split(";")[0].trim();
-    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+    const best = pickBestMapillaryImage(images, latitude, longitude);
+    if (!best) {
       return jsonResponse({ status: "not_found", photo_url: null });
     }
 
-    const buffer = new Uint8Array(await mediaRes.arrayBuffer());
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
+    const bestUrl = (best.thumb_1024_url || best.thumb_256_url || "").trim();
+    if (!bestUrl.startsWith("https://")) {
       return jsonResponse({ status: "not_found", photo_url: null });
     }
 
-    // 3. Zapis w naszym Supabase Storage — zero klucza API w zwracanym URL
-    const ext = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
-    const isExistingMachine = machineId != null && Number.isInteger(machineId) && machineId > 0;
-    const objectPath = isExistingMachine
-      ? `learned/machine_${machineId}.${ext}`
-      : `proposals/preview_${userData.user.id}_${Date.now()}.${ext}`;
-
-    const { error: uploadError } = await adminClient.storage
-      .from("machine-photos")
-      .upload(objectPath, buffer, {
-        contentType,
-        upsert: isExistingMachine,
-      });
-
-    if (uploadError) {
-      console.error("resolve-place-photo upload failed:", uploadError.message);
-      return jsonResponse({ status: "transient_error", photo_url: null });
-    }
-
-    const { data: publicUrlData } = adminClient.storage
-      .from("machine-photos")
-      .getPublicUrl(objectPath);
-    const publicUrl = publicUrlData.publicUrl;
-
-    if (isExistingMachine) {
-      await adminClient
-        .from("machines")
-        .update({ photo_url: publicUrl })
-        .eq("id", machineId)
-        .or("photo_url.is.null,photo_url.eq.");
-    }
-
-    return jsonResponse({ status: "found", photo_url: publicUrl });
+    return jsonResponse({
+      status: "found",
+      photo_url: bestUrl,
+      source: "mapillary",
+      attribution: MAPILLARY_ATTRIBUTION,
+    });
   } catch (err) {
-    console.error("resolve-place-photo error:", err);
+    console.error("resolve-place-photo (mapillary) error:", err);
     return jsonResponse({ status: "transient_error", photo_url: null }, 500);
   }
 });
+
+async function queryMapillaryImages(
+  lat: number,
+  lng: number,
+  latDelta: number,
+  lngDelta: number,
+  token: string,
+): Promise<MapillaryImage[] | "rate_limited" | "error"> {
+  const minLng = (lng - lngDelta).toFixed(6);
+  const minLat = (lat - latDelta).toFixed(6);
+  const maxLng = (lng + lngDelta).toFixed(6);
+  const maxLat = (lat + latDelta).toFixed(6);
+
+  const url =
+    `https://graph.mapillary.com/images` +
+    `?fields=id,thumb_1024_url,thumb_256_url,computed_geometry,compass_angle,is_pano` +
+    `&bbox=${minLng},${minLat},${maxLng},${maxLat}` +
+    `&limit=16`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `OAuth ${token}`,
+    },
+  });
+
+  if (res.status === 429 || res.status === 401 || res.status === 403) {
+    console.error("Mapillary API auth/quota status:", res.status);
+    return "rate_limited";
+  }
+  if (!res.ok) {
+    console.error("Mapillary API error status:", res.status);
+    return "error";
+  }
+
+  const json = await res.json();
+  const data = Array.isArray(json?.data) ? (json.data as MapillaryImage[]) : [];
+  return data.filter((img) => Boolean(img.thumb_1024_url || img.thumb_256_url));
+}
+
+function pickBestMapillaryImage(
+  images: MapillaryImage[],
+  targetLat: number,
+  targetLng: number,
+): MapillaryImage | null {
+  if (images.length === 0) return null;
+
+  let bestImage: MapillaryImage | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const img of images) {
+    const coords = img.computed_geometry?.coordinates;
+    if (!coords || coords.length < 2) {
+      if (!bestImage) bestImage = img;
+      continue;
+    }
+
+    const imgLng = Number(coords[0]);
+    const imgLat = Number(coords[1]);
+    if (!Number.isFinite(imgLat) || !Number.isFinite(imgLng)) continue;
+
+    const distMeters = approxDistanceMeters(imgLat, imgLng, targetLat, targetLng);
+
+    // Preferuj kadr skierowany w stronę punktu (albo panoramę 360°)
+    let anglePenalty = 25;
+    if (img.is_pano) {
+      anglePenalty = 10;
+    } else if (typeof img.compass_angle === "number" && Number.isFinite(img.compass_angle)) {
+      const bearingToTarget = bearingDegrees(imgLat, imgLng, targetLat, targetLng);
+      const diff = angularDifference(img.compass_angle, bearingToTarget);
+      // 0° = kamera patrzy dokładnie na sklep; 180° = kamera patrzy w przeciwną stronę
+      anglePenalty = (diff / 180) * 75;
+    }
+
+    const score = distMeters + anglePenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestImage = img;
+    }
+  }
+
+  return bestImage;
+}
+
+function approxDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const dLat = (lat2 - lat1) * 111_320;
+  const dLng = (lng2 - lng1) * 111_320 * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
+  return Math.hypot(dLat, dLng);
+}
+
+function bearingDegrees(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const dLambda = ((lng2 - lng1) * Math.PI) / 180;
+  const y = Math.sin(dLambda) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function angularDifference(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

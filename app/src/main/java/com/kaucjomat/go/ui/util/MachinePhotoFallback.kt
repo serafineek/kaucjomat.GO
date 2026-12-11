@@ -6,11 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.kaucjomat.go.R
 import com.kaucjomat.go.data.remote.LocationPhotoResolver
+import com.kaucjomat.go.data.remote.ResolvedMachinePhoto
 import com.kaucjomat.go.domain.model.Machine
 
 /**
- * Zwraca zapasową ikonę sieci handlowej wyłącznie wtedy, gdy brak prawdziwego zdjęcia
- * przesłanego przez użytkownika lub pobranego z Google Maps.
+ * Zwraca zapasową ilustrację kaucjomatu wyłącznie wtedy, gdy brak zatwierdzonego zdjęcia
+ * od społeczności oraz brak podglądu okolicy z Mapillary.
  */
 object MachinePhotoFallback {
 
@@ -31,19 +32,26 @@ object MachinePhotoFallback {
 }
 
 /**
- * Zwraca własne zdjęcie automatu albo pobiera zdjęcie lokalizacji z Google Places API,
- * zwracając `null` gdy brak obu (wtedy UI używa ikony zapasowej).
+ * Zwraca rozwiązane zdjęcie kaucjomatu wraz z metadanymi atrybucji Mapillary (CC BY-SA).
  */
 @Composable
-fun rememberResolvedMachinePhotoUrl(machine: Machine): String? {
-    val resolved by produceState<String?>(
-        initialValue = machine.photoUrl?.takeIf { it.isNotBlank() },
+fun rememberResolvedMachinePhoto(machine: Machine): ResolvedMachinePhoto {
+    val initialUrl = machine.photoUrl?.takeIf { it.isNotBlank() && !it.contains("key=") }
+    val resolved by produceState(
+        initialValue = ResolvedMachinePhoto(url = initialUrl),
         machine.id,
         machine.photoUrl,
         machine.storeName,
         machine.address,
     ) {
-        value = LocationPhotoResolver.resolveForMachine(machine)
+        value = LocationPhotoResolver.resolvePhotoDetailsForMachine(machine)
     }
     return resolved
 }
+
+/**
+ * Zwraca sam adres URL zdjęcia (społeczność lub podgląd Mapillary) albo `null` dla ilustracji zapasowej.
+ */
+@Composable
+fun rememberResolvedMachinePhotoUrl(machine: Machine): String? =
+    rememberResolvedMachinePhoto(machine).url

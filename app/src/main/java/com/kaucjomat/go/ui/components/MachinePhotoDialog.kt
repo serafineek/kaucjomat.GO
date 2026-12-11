@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kaucjomat.go.domain.model.Machine
-import com.kaucjomat.go.ui.util.rememberResolvedMachinePhotoUrl
+import com.kaucjomat.go.ui.util.rememberResolvedMachinePhoto
 
 /**
  * Pełnoekranowy podgląd zdjęcia kaucjomatu z gestem powiększania i opcją aktualizacji zdjęcia.
@@ -70,8 +71,10 @@ fun MachinePhotoDialog(
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val resolvedPhotoUrl = rememberResolvedMachinePhotoUrl(machine)
+    val resolvedPhoto = rememberResolvedMachinePhoto(machine)
+    val resolvedPhotoUrl = resolvedPhoto.url
     val hasPhoto = !resolvedPhotoUrl.isNullOrBlank()
+    val hasCommunityPhoto = hasPhoto && !resolvedPhoto.isMapillaryPreview
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -127,7 +130,7 @@ fun MachinePhotoDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (onReportPhotoClick != null && hasPhoto) {
+                    if (onReportPhotoClick != null && hasCommunityPhoto) {
                         IconButton(onClick = onReportPhotoClick) {
                             Icon(
                                 imageVector = Icons.Outlined.Flag,
@@ -191,6 +194,22 @@ fun MachinePhotoDialog(
                                     translationY = offset.y,
                                 ),
                         )
+                        if (resolvedPhoto.isMapillaryPreview && !resolvedPhoto.attribution.isNullOrBlank()) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(10.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.Black.copy(alpha = 0.68f),
+                            ) {
+                                Text(
+                                    text = resolvedPhoto.attribution,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 } else {
                     Box(
@@ -257,9 +276,9 @@ fun MachinePhotoDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
-                                    requiresModeration && !hasPhoto -> "Zaproponuj zdjęcie automatu"
+                                    requiresModeration && !hasCommunityPhoto -> "Zaproponuj zdjęcie automatu"
                                     requiresModeration -> "Zaproponuj nowe zdjęcie"
-                                    !hasPhoto -> "Dodaj zdjęcie automatu"
+                                    !hasCommunityPhoto -> "Dodaj zdjęcie automatu"
                                     else -> "Zmień zdjęcie automatu"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
@@ -270,7 +289,7 @@ fun MachinePhotoDialog(
                     if (requiresModeration) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Zdjęcie trafi do weryfikacji i pojawi się na mapie po akceptacji administratora.",
+                            text = "Prześlij własne zdjęcie automatu (bez twarzy osób i tablic rejestracyjnych). Zdjęcie pojawi się na mapie po akceptacji administratora.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

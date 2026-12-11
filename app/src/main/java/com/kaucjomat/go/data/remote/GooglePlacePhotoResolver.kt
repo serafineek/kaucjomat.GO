@@ -24,11 +24,17 @@ import java.security.MessageDigest
  */
 sealed interface PlacePhotoResolveResult {
     data class RemoteStorageUrl(val url: String) : PlacePhotoResolveResult
+    data class MapillaryStreetViewUrl(
+        val url: String,
+        val attribution: String = DEFAULT_MAPILLARY_ATTRIBUTION,
+    ) : PlacePhotoResolveResult
     data class ResourceName(val resourceName: String) : PlacePhotoResolveResult
     data object ConfirmedNotFound : PlacePhotoResolveResult
     data object QuotaOrCircuitBlocked : PlacePhotoResolveResult
     data object TransientError : PlacePhotoResolveResult
 }
+
+internal const val DEFAULT_MAPILLARY_ATTRIBUTION = "Widok okolicy • Mapillary (CC BY-SA)"
 
 /**
  * Bezpieczna warstwa pobierania zdjęć lokalizacji:
@@ -40,12 +46,13 @@ sealed interface PlacePhotoResolveResult {
  */
 object GooglePlacePhotoResolver {
 
-    internal const val MAX_DAILY_REQUESTS = 20
-    internal const val MAX_MONTHLY_REQUESTS = 150
+    internal const val MAX_DAILY_REQUESTS = 120
+    internal const val MAX_MONTHLY_REQUESTS = 2000
     internal const val DAY_MS = 24L * 60L * 60L * 1000L
     internal const val MONTH_MS = 30L * DAY_MS
-    internal const val NEGATIVE_CACHE_TTL_MS = 30L * DAY_MS
-    internal const val LOCKOUT_TTL_MS = DAY_MS
+    internal const val NEGATIVE_CACHE_TTL_MS = 3L * DAY_MS
+    internal const val MAPILLARY_MEMORY_TTL_MS = 2L * 60L * 60L * 1000L
+    internal const val LOCKOUT_TTL_MS = 60L * 60L * 1000L
 
     private const val MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
     private const val PREFS_NAME = "google_places_quota_guard"
@@ -64,6 +71,8 @@ object GooglePlacePhotoResolver {
     private data class CacheEntry(
         val value: String,
         val savedAtMs: Long,
+        val isMapillary: Boolean = false,
+        val attribution: String? = null,
     )
 
     private val memoryCache = object : LinkedHashMap<String, CacheEntry>(
@@ -99,7 +108,7 @@ object GooglePlacePhotoResolver {
     private var memLockedUntilMs = 0L
 
     val isConfigured: Boolean
-        get() = SupabaseClientProvider.isConfigured || BuildConfig.GOOGLE_PLACES_API_KEY.isNotBlank()
+        get() = SupabaseClientProvider.isConfigured
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -122,21 +131,22 @@ object GooglePlacePhotoResolver {
         val queryText = "$storeName, $address".trim(' ', ',')
         if (queryText.isBlank()) return PlacePhotoResolveResult.ConfirmedNotFound
 
-        val cacheKey = "${queryText.lowercase()}|$latitude|$longitude"
-        getCachedResult(cacheKey)?.let { cached ->
+        val cacheKey = "mly|${machineId ?: 0L}|$latitude|$longitude"
+        getCachedEntry(cacheKey)?.let { cached ->
             return when {
-                cached == NO_PHOTO_SENTINEL -> PlacePhotoResolveResult.ConfirmedNotFound
-                cached.startsWith("https://") && !cached.contains("key=") ->
-                    PlacePhotoResolveResult.RemoteStorageUrl(cached)
-                PHOTO_RESOURCE_REGEX.matches(cached) ->
-                    PlacePhotoResolveResult.ResourceName(cached)
+                cached.value == NO_PHOTO_SENTINEL -> PlacePhotoResolveResult.ConfirmedNotFound
+                cached.isMapillary && cached.value.startsWith("https://") ->
+                    PlacePhotoResolveResult.MapillaryStreetViewUrl(
+                        url = cached.value,
+                        attribution = cached.attribution ?: DEFAULT_MAPILLARY_ATTRIBUTION,
+                    )
+                cached.value.startsWith("https://") && !cached.value.contains("key=") ->
+                    PlacePhotoResolveResult.RemoteStorageUrl(cached.value)
                 else -> PlacePhotoResolveResult.TransientError
             }
         }
 
-        val hasServerSession = SupabaseClientProvider.client?.auth?.currentAccessTokenOrNull()?.isNotBlank() == true
-        val hasDirectKey = BuildConfig.GOOGLE_PLACES_API_KEY.isNotBlank()
-        if (!hasServerSession && !hasDirectKey) {
+        if (!SupabaseClientProvider.isConfigured) {
             return PlacePhotoResolveResult.TransientError
         }
 
@@ -144,41 +154,27 @@ object GooglePlacePhotoResolver {
             return PlacePhotoResolveResult.QuotaOrCircuitBlocked
         }
 
-        // 1. Preferowana ścieżka serwerowa przez Edge Function `resolve-place-photo` (bez klucza Google w APK)
+        // Wyłącznie ścieżka serwerowa przez Edge Function `resolve-place-photo` (Mapillary CC BY-SA 4.0)
         val serverResult = resolveViaEdgeFunction(
             storeName = storeName,
             address = address,
             latitude = latitude,
             longitude = longitude,
             machineId = machineId,
-        )
-        if (serverResult != null) {
-            when (serverResult) {
-                is PlacePhotoResolveResult.RemoteStorageUrl -> storeCachedResult(cacheKey, serverResult.url)
-                PlacePhotoResolveResult.ConfirmedNotFound -> storeCachedResult(cacheKey, NO_PHOTO_SENTINEL)
-                PlacePhotoResolveResult.QuotaOrCircuitBlocked -> tripQuotaCircuitBreaker()
-                else -> Unit
-            }
-            return serverResult
-        }
+        ) ?: return PlacePhotoResolveResult.TransientError
 
-        // 2. Fallback bezpośredni (wyłącznie nagłówki HTTP, bez `?key=` w URL)
-        val apiKey = BuildConfig.GOOGLE_PLACES_API_KEY.trim()
-        if (apiKey.isBlank()) return PlacePhotoResolveResult.TransientError
-
-        val directResult = resolveDirectPlaceResource(
-            queryText = queryText,
-            latitude = latitude,
-            longitude = longitude,
-            apiKey = apiKey,
-        )
-        when (directResult) {
-            is PlacePhotoResolveResult.ResourceName -> storeCachedResult(cacheKey, directResult.resourceName)
+        when (serverResult) {
+            is PlacePhotoResolveResult.RemoteStorageUrl -> storeCachedResult(cacheKey, serverResult.url)
+            is PlacePhotoResolveResult.MapillaryStreetViewUrl -> storeMemoryOnlyMapillary(
+                cacheKey = cacheKey,
+                url = serverResult.url,
+                attribution = serverResult.attribution,
+            )
             PlacePhotoResolveResult.ConfirmedNotFound -> storeCachedResult(cacheKey, NO_PHOTO_SENTINEL)
             PlacePhotoResolveResult.QuotaOrCircuitBlocked -> tripQuotaCircuitBreaker()
             else -> Unit
         }
-        return directResult
+        return serverResult
     }
 
     private suspend fun resolveViaEdgeFunction(
@@ -190,9 +186,11 @@ object GooglePlacePhotoResolver {
     ): PlacePhotoResolveResult? {
         val baseUrl = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
         val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
-        val accessToken = SupabaseClientProvider.client?.auth?.currentAccessTokenOrNull()
-        if (baseUrl.isBlank() || anonKey.isBlank() || accessToken.isNullOrBlank()) return null
+        if (baseUrl.isBlank() || anonKey.isBlank()) return null
         if (!baseUrl.startsWith("https://")) return null
+        val bearerToken = SupabaseClientProvider.client?.auth?.currentAccessTokenOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: anonKey
 
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -211,14 +209,13 @@ object GooglePlacePhotoResolver {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("apikey", anonKey)
-                    setRequestProperty("Authorization", "Bearer $accessToken")
+                    setRequestProperty("Authorization", "Bearer $bearerToken")
                 }
 
                 try {
                     connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
                     if (code == 404) {
-                        // Edge Function jeszcze nie wdrożona -> pozwól na fallback bezpośredni
                         return@runCatching null
                     }
                     if (code == 401 || code == 403 || code == 429) {
@@ -231,15 +228,22 @@ object GooglePlacePhotoResolver {
                     val obj = Json.parseToJsonElement(raw).jsonObject
                     val status = obj["status"]?.jsonPrimitive?.content.orEmpty()
                     val photoUrl = obj["photo_url"]?.jsonPrimitive?.content?.trim().orEmpty()
+                    val source = obj["source"]?.jsonPrimitive?.content?.trim().orEmpty()
+                    val attribution = obj["attribution"]?.jsonPrimitive?.content?.trim().orEmpty()
                     when (status) {
-                        "found" -> if (photoUrl.startsWith("https://") && !photoUrl.contains("key=")) {
-                            PlacePhotoResolveResult.RemoteStorageUrl(photoUrl)
-                        } else {
-                            PlacePhotoResolveResult.ConfirmedNotFound
+                        "found" -> when {
+                            !photoUrl.startsWith("https://") || photoUrl.contains("key=") ->
+                                PlacePhotoResolveResult.ConfirmedNotFound
+                            source.equals("mapillary", ignoreCase = true) ->
+                                PlacePhotoResolveResult.MapillaryStreetViewUrl(
+                                    url = photoUrl,
+                                    attribution = attribution.ifBlank { DEFAULT_MAPILLARY_ATTRIBUTION },
+                                )
+                            else -> PlacePhotoResolveResult.RemoteStorageUrl(photoUrl)
                         }
                         "not_found" -> PlacePhotoResolveResult.ConfirmedNotFound
                         "quota_blocked" -> PlacePhotoResolveResult.QuotaOrCircuitBlocked
-                        "unavailable" -> null // Brak klucza na serwerze -> ewentualny fallback lokalny
+                        "unavailable" -> PlacePhotoResolveResult.TransientError
                         else -> PlacePhotoResolveResult.TransientError
                     }
                 } finally {
@@ -455,18 +459,22 @@ object GooglePlacePhotoResolver {
         }
     }
 
-    private fun getCachedResult(cacheKey: String, nowMs: Long = System.currentTimeMillis()): String? {
+    private fun getCachedEntry(cacheKey: String, nowMs: Long = System.currentTimeMillis()): CacheEntry? {
         synchronized(cacheLock) {
             memoryCache.get(cacheKey)?.let { entry ->
-                if (entry.value != NO_PHOTO_SENTINEL || (nowMs - entry.savedAtMs) < NEGATIVE_CACHE_TTL_MS) {
-                    return entry.value
+                val ttl = when {
+                    entry.isMapillary -> MAPILLARY_MEMORY_TTL_MS
+                    entry.value == NO_PHOTO_SENTINEL -> NEGATIVE_CACHE_TTL_MS
+                    else -> Long.MAX_VALUE
+                }
+                if (ttl == Long.MAX_VALUE || (nowMs - entry.savedAtMs) < ttl) {
+                    return entry
                 }
                 memoryCache.remove(cacheKey)
             }
         }
         val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) ?: return null
         val persisted = prefs.getString("$KEY_CACHE_PREFIX$cacheKey", null) ?: return null
-        // Ignoruj stare wpisy cache zawierające klucz API w URL
         if (persisted.contains("key=")) {
             prefs.edit().remove("$KEY_CACHE_PREFIX$cacheKey").remove("$KEY_CACHE_TS_PREFIX$cacheKey").apply()
             return null
@@ -475,10 +483,30 @@ object GooglePlacePhotoResolver {
         if (persisted == NO_PHOTO_SENTINEL && (nowMs - savedAt) >= NEGATIVE_CACHE_TTL_MS) {
             return null
         }
+        val entry = CacheEntry(value = persisted, savedAtMs = savedAt)
         synchronized(cacheLock) {
-            memoryCache.put(cacheKey, CacheEntry(persisted, savedAt))
+            memoryCache.put(cacheKey, entry)
         }
-        return persisted
+        return entry
+    }
+
+    private fun storeMemoryOnlyMapillary(
+        cacheKey: String,
+        url: String,
+        attribution: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(cacheLock) {
+            memoryCache.put(
+                cacheKey,
+                CacheEntry(
+                    value = url,
+                    savedAtMs = nowMs,
+                    isMapillary = true,
+                    attribution = attribution,
+                ),
+            )
+        }
     }
 
     private fun storeCachedResult(cacheKey: String, value: String, nowMs: Long = System.currentTimeMillis()) {

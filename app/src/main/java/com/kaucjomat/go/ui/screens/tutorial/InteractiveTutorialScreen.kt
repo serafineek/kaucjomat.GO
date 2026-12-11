@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -37,8 +38,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -83,8 +86,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
@@ -168,6 +173,8 @@ fun InteractiveTutorialScreen(
 ) {
     val pagerState = rememberPagerState(pageCount = { TUTORIAL_SLIDES.size })
     val scope = rememberCoroutineScope()
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val animationHeight = if (screenHeightDp < 700) 176.dp else 232.dp
     val currentPage = pagerState.currentPage
     val isLastPage = currentPage == TUTORIAL_SLIDES.lastIndex
 
@@ -279,7 +286,8 @@ fun InteractiveTutorialScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 24.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 8.dp)
                             .graphicsLayer {
                                 alpha = contentAlpha
                             },
@@ -289,7 +297,7 @@ fun InteractiveTutorialScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(250.dp)
+                                .height(animationHeight)
                                 .graphicsLayer {
                                     scaleX = cardScale
                                     scaleY = cardScale
@@ -420,7 +428,7 @@ fun InteractiveTutorialScreen(
                                     }
                                 },
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.height(50.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -428,7 +436,11 @@ fun InteractiveTutorialScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Wstecz")
+                                Text(
+                                    text = "Wstecz",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
 
@@ -445,7 +457,7 @@ fun InteractiveTutorialScreen(
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp),
+                                .heightIn(min = 48.dp),
                         ) {
                             AnimatedContent(
                                 targetState = isLastPage,

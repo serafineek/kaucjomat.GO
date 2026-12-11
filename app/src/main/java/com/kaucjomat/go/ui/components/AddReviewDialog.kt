@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Done
@@ -82,6 +84,7 @@ fun AddReviewDialog(
         },
         text = {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -93,11 +96,12 @@ fun AddReviewDialog(
                         IconButton(
                             onClick = { rating = star },
                             enabled = !isSubmitting,
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
                                 imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline,
                                 contentDescription = "Ocena $star",
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(30.dp),
                                 tint = if (star <= rating) {
                                     WarningAmber
                                 } else {

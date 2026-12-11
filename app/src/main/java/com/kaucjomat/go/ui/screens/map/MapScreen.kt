@@ -67,7 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -255,8 +257,14 @@ fun MapScreen(
     val selectedMachine = remember(filteredMachines, selectedMachineId) {
         filteredMachines.firstOrNull { it.id == selectedMachineId }
     }
+    val density = LocalDensity.current
+    var previewSheetHeightDp by remember { mutableStateOf(224.dp) }
     val gpsFabBottomPadding by animateDpAsState(
-        targetValue = if (selectedMachine != null && activeRoute == null) 224.dp else 16.dp,
+        targetValue = if (selectedMachine != null && activeRoute == null) {
+            (previewSheetHeightDp + 12.dp).coerceAtLeast(216.dp)
+        } else {
+            16.dp
+        },
         label = "gpsFabBottomPadding",
     )
 
@@ -729,6 +737,11 @@ fun MapScreen(
             selectedMachine?.let { machine ->
                 MachinePreviewSheet(
                     machine = machine,
+                    modifier = Modifier.onSizeChanged { size ->
+                        if (size.height > 0) {
+                            previewSheetHeightDp = with(density) { size.height.toDp() }
+                        }
+                    },
                     isFavorite = favoriteIds.contains(machine.id),
                     onToggleFavorite = { target -> onToggleFavorite(target.id) },
                     onOpenDetails = { onOpenMachineDetails(it.id) },
@@ -811,7 +824,11 @@ fun MapScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(
-                    bottom = if (selectedMachine != null && activeRoute == null) 232.dp else 84.dp,
+                    bottom = if (selectedMachine != null && activeRoute == null) {
+                        gpsFabBottomPadding + 8.dp
+                    } else {
+                        84.dp
+                    },
                     start = 16.dp,
                     end = 16.dp,
                 ),

@@ -28,7 +28,9 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditLocationAlt
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Recycling
 import androidx.compose.material.icons.outlined.Storefront
@@ -79,6 +81,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.BuildConfig
 import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.UserReturnStats
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
@@ -117,6 +120,7 @@ fun ProfileScreen(
     var isDeletingAccount by remember { mutableStateOf(false) }
     var demoModeUnlocked by rememberSaveable { mutableStateOf(false) }
     var secretTapCount by remember { mutableIntStateOf(0) }
+    var userReturnStats by remember { mutableStateOf<UserReturnStats?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(session.role, session.isAuthenticated) {
@@ -128,9 +132,13 @@ fun ProfileScreen(
         }
     }
 
-    LaunchedEffect(isPreview, session.isAuthenticated) {
+    LaunchedEffect(isPreview, session.isAuthenticated, session.returnedCount) {
         if (!isPreview && session.isAuthenticated) {
             AppRepositories.authRepository.syncSessionFromBackend()
+            AppRepositories.packageReturnRepository.loadMyReturnStats()
+                .onSuccess { loaded -> userReturnStats = loaded }
+        } else if (!session.isAuthenticated) {
+            userReturnStats = null
         }
     }
 
@@ -295,7 +303,10 @@ fun ProfileScreen(
             }
 
             if (session.isAuthenticated) {
-                EcoImpactCard(session = session)
+                EcoImpactCard(
+                    session = session,
+                    stats = userReturnStats,
+                )
             }
 
             Card(
@@ -699,10 +710,19 @@ private fun RoleShortcutCard(
 @Composable
 private fun EcoImpactCard(
     session: UserSession,
+    stats: UserReturnStats?,
 ) {
-    val depositFormatted = String.format(Locale("pl", "PL"), "%.2f zł", session.estimatedDepositPln)
-    val nextTarget = session.ecoNextRankTarget
-    val remaining = nextTarget?.let { (it - session.returnedCount).coerceAtLeast(0) }
+    val effectiveTotal = maxOf(session.returnedCount, stats?.totalItems ?: 0)
+    val effectiveSession = if (effectiveTotal != session.returnedCount) {
+        session.copy(returnedCount = effectiveTotal)
+    } else {
+        session
+    }
+    val depositFormatted = String.format(Locale("pl", "PL"), "%.2f zł", effectiveSession.estimatedDepositPln)
+    val nextTarget = effectiveSession.ecoNextRankTarget
+    val remaining = nextTarget?.let { (it - effectiveTotal).coerceAtLeast(0) }
+    val monthlyHistory = stats?.monthlyHistory.orEmpty()
+    val topMachine = stats?.topMachine
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -732,7 +752,7 @@ private fun EcoImpactCard(
                         modifier = Modifier.size(22.dp),
                     )
                     Text(
-                        text = "Twój Eko Wynik",
+                        text = "Twoje Eko Statystyki",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -754,7 +774,7 @@ private fun EcoImpactCard(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = session.ecoRankTitle,
+                            text = effectiveSession.ecoRankTitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -776,17 +796,24 @@ private fun EcoImpactCard(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "Oddane opakowania",
+                            text = "Oddane łącznie",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${session.returnedCount} szt.",
+                            text = "$effectiveTotal szt.",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                        if (stats != null) {
+                            Text(
+                                text = "Ten mies.: ${stats.currentMonthItems} szt.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Surface(
@@ -798,7 +825,7 @@ private fun EcoImpactCard(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
-                            text = "Szacowana kaucja",
+                            text = "Wartość orientacyjna",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -809,13 +836,18 @@ private fun EcoImpactCard(
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        Text(
+                            text = "tylko statystyka",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 LinearProgressIndicator(
-                    progress = { session.ecoRankProgress },
+                    progress = { effectiveSession.ecoRankProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
@@ -825,7 +857,7 @@ private fun EcoImpactCard(
                     strokeCap = StrokeCap.Round,
                 )
                 Text(
-                    text = if (remaining != null && nextTarget != null) {
+                    text = if (remaining != null) {
                         "Jeszcze $remaining szt. do kolejnej rangi (próg $nextTarget szt.)"
                     } else {
                         "Osiągnięto najwyższą rangę ekologiczną!"
@@ -833,6 +865,154 @@ private fun EcoImpactCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
+            }
+
+            // Najczęściej odwiedzany kaucjomat użytkownika
+            if (topMachine != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Najczęstszy kaucjomat",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = topMachine.storeName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val visitsText = when (topMachine.visitsCount) {
+                                1 -> "1 wizyta"
+                                in 2..4 -> "${topMachine.visitsCount} wizyty"
+                                else -> "${topMachine.visitsCount} wizyt"
+                            }
+                            Text(
+                                text = "$visitsText • ${topMachine.itemsCount} szt." +
+                                    if (topMachine.address.isNotBlank()) " • ${topMachine.address}" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Wykres miesięczny (ostatnie 6 miesięcy)
+            if (monthlyHistory.isNotEmpty()) {
+                val maxMonthCount = (monthlyHistory.maxOfOrNull { it.itemsCount } ?: 0).coerceAtLeast(1)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Oddane opakowania wg miesięcy",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(74.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            monthlyHistory.forEachIndexed { index, month ->
+                                val isCurrentMonth = index == monthlyHistory.lastIndex
+                                val fraction = (month.itemsCount.toFloat() / maxMonthCount.toFloat()).coerceIn(0.08f, 1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom,
+                                ) {
+                                    if (month.itemsCount > 0) {
+                                        Text(
+                                            text = month.itemsCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isCurrentMonth) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isCurrentMonth) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.62f)
+                                            .height((36.dp * fraction).coerceAtLeast(5.dp))
+                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                            .background(
+                                                when {
+                                                    month.itemsCount == 0 -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                                    isCurrentMonth -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                },
+                                            ),
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = month.monthShortLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isCurrentMonth) FontWeight.Bold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Wyraźna nota informacyjna / prawna (brak portfela i wypłat w aplikacji)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(15.dp),
+                    )
+                    Text(
+                        text = "Wyniki mają charakter wyłącznie statystyczny i orientacyjny (0,50 zł/szt.). " +
+                            "Kaucjomat.GO nie prowadzi portfela i nie wypłaca żadnych pieniędzy — " +
+                            "zwrot kaucji odbierasz wyłącznie w sklepie lub kaucjomacie.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

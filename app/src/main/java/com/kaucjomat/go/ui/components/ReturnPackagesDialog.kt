@@ -42,7 +42,7 @@ fun ReturnPackagesDialog(
 ) {
     var countText by remember { mutableStateOf("15") }
     val parsedCount = countText.trim().toIntOrNull()
-    val isValid = parsedCount != null && parsedCount in 1..500
+    val isValid = parsedCount != null && parsedCount in 1..100
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -87,10 +87,16 @@ fun ReturnPackagesDialog(
                     },
                     enabled = !isSubmitting,
                     singleLine = true,
-                    label = { Text("Liczba opakowań (1–500)") },
+                    label = { Text("Liczba opakowań (1–100)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = "Wpis ma charakter wyłącznie statystyczny i pomaga szacować zapełnienie automatu. Aplikacja nie wypłaca pieniędzy ani kaucji.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

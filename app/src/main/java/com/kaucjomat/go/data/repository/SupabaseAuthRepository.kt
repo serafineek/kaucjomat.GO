@@ -109,6 +109,8 @@ class SupabaseAuthRepository : AuthRepository {
                 returnedCount = profile?.returnedCount ?: 0,
             )
             updateAuthenticatedSession(newSession)
+        }.recoverCatching { err ->
+            throw IllegalStateException(translateAuthError(err))
         }
     }
 
@@ -167,6 +169,8 @@ class SupabaseAuthRepository : AuthRepository {
                 returnedCount = profile?.returnedCount ?: 0,
             )
             updateAuthenticatedSession(newSession)
+        }.recoverCatching { err ->
+            throw IllegalStateException(translateAuthError(err))
         }
     }
 
@@ -213,6 +217,23 @@ class SupabaseAuthRepository : AuthRepository {
                 isAuthenticated = user != null,
             )
             updateAuthenticatedSession(newSession)
+        }.recoverCatching { err ->
+            throw IllegalStateException(translateAuthError(err))
+        }
+    }
+
+    override suspend fun resetPassword(email: String): Result<Unit> {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            return Result.failure(IllegalArgumentException("Wpisz poprawny adres e-mail, aby wysłać link resetu hasła."))
+        }
+        val client = SupabaseClientProvider.client
+            ?: return Result.success(Unit)
+        return runCatching {
+            client.auth.resetPasswordForEmail(cleanEmail)
+            Unit
+        }.recoverCatching { err ->
+            throw IllegalStateException(translateAuthError(err))
         }
     }
 
@@ -295,4 +316,27 @@ class SupabaseAuthRepository : AuthRepository {
             email.contains("sklep", ignoreCase = true) -> UserRole.STORE
             else -> UserRole.USER
         }
+
+    private fun translateAuthError(err: Throwable): String {
+        val raw = err.message.orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            "invalid login credentials" in lower || "invalid_credentials" in lower ->
+                "Nieprawidłowy adres e-mail lub hasło."
+            "email not confirmed" in lower ->
+                "Konto wymaga potwierdzenia - sprawdź skrzynkę e-mail (także folder Spam)."
+            "user already registered" in lower || "already been registered" in lower ->
+                "Konto z tym adresem e-mail już istnieje. Zaloguj się lub zresetuj hasło."
+            "password should be at least" in lower || "weak_password" in lower ->
+                "Hasło jest za krótkie - wpisz co najmniej 6 znaków."
+            "invalid email" in lower || "unable to validate email" in lower ->
+                "Podaj poprawny adres e-mail."
+            "rate limit" in lower || "too many requests" in lower || "429" in lower ->
+                "Zbyt wiele prób w krótkim czasie. Odczekaj chwilę i spróbuj ponownie."
+            "unable to resolve host" in lower || "failed to connect" in lower || "timeout" in lower ->
+                "Brak połączenia z serwerem. Sprawdź dostęp do internetu."
+            raw.isNotBlank() -> raw
+            else -> "Wystąpił błąd autoryzacji. Spróbuj ponownie."
+        }
+    }
 }

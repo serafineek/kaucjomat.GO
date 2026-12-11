@@ -100,10 +100,12 @@ fun ConnectedAuthDialog(
     val scope = rememberCoroutineScope()
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
     fun submitAuth(fallbackError: String, action: suspend () -> Result<UserSession>) {
         isSubmitting = true
         errorMessage = null
+        infoMessage = null
         scope.launch {
             val result = action()
             isSubmitting = false
@@ -111,7 +113,7 @@ fun ConnectedAuthDialog(
                 if (newSession.isAuthenticated) {
                     onAuthenticated()
                 } else {
-                    errorMessage = "Sprawdź skrzynkę e-mail i potwierdź konto, a następnie zaloguj się."
+                    infoMessage = "Sprawdź skrzynkę e-mail (również Spam) i potwierdź konto, a następnie zaloguj się."
                 }
             }.onFailure { err ->
                 errorMessage = err.message ?: fallbackError
@@ -123,6 +125,7 @@ fun ConnectedAuthDialog(
     AuthDialog(
         isSubmitting = isSubmitting,
         errorMessage = errorMessage,
+        infoMessage = infoMessage,
         showGoogleOption = effectiveShowGoogle,
         onDismiss = onDismiss,
         onSignIn = { email, password ->
@@ -133,6 +136,20 @@ fun ConnectedAuthDialog(
         onSignUp = { email, password, displayName ->
             submitAuth("Błąd rejestracji") {
                 AppRepositories.authRepository.signUp(email, password, displayName)
+            }
+        },
+        onResetPassword = { email ->
+            isSubmitting = true
+            errorMessage = null
+            infoMessage = null
+            scope.launch {
+                val res = AppRepositories.authRepository.resetPassword(email)
+                isSubmitting = false
+                res.onSuccess {
+                    infoMessage = "Wysłaliśmy link do zresetowania hasła na adres ${email.trim()} - sprawdź skrzynkę (także Spam)."
+                }.onFailure { err ->
+                    errorMessage = err.message ?: "Nie udało się wysłać linku resetu hasła."
+                }
             }
         },
         onGoogleSignIn = {
@@ -154,6 +171,8 @@ fun AuthDialog(
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (email: String, password: String, displayName: String) -> Unit,
     onGoogleSignIn: () -> Unit = {},
+    onResetPassword: ((email: String) -> Unit)? = null,
+    infoMessage: String? = null,
     showGoogleOption: Boolean = true,
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
@@ -222,6 +241,13 @@ fun AuthDialog(
                     },
                     isSubmitting = isSubmitting,
                     errorMessage = localConsentError ?: errorMessage,
+                    infoMessage = infoMessage,
+                    onResetPassword = if (onResetPassword != null) {
+                        {
+                            localConsentError = null
+                            onResetPassword(email)
+                        }
+                    } else null,
                 )
             }
         },
@@ -283,6 +309,8 @@ fun EmailAuthFormSection(
     isSubmitting: Boolean,
     errorMessage: String?,
     modifier: Modifier = Modifier,
+    infoMessage: String? = null,
+    onResetPassword: (() -> Unit)? = null,
     acceptedLegal: Boolean = true,
     onAcceptedLegalChange: ((Boolean) -> Unit)? = null,
 ) {
@@ -346,6 +374,19 @@ fun EmailAuthFormSection(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        if (!isRegisterMode && onResetPassword != null) {
+            Text(
+                text = "Nie pamiętam hasła",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .clickable(enabled = !isSubmitting) { onResetPassword() }
+                    .padding(vertical = 2.dp),
+            )
+        }
+
         if (isRegisterMode && onAcceptedLegalChange != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -386,6 +427,15 @@ fun EmailAuthFormSection(
                     }
                 }
             }
+        }
+
+        if (!infoMessage.isNullOrBlank()) {
+            Text(
+                text = infoMessage,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
         if (!errorMessage.isNullOrBlank()) {

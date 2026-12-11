@@ -27,6 +27,8 @@ interface AuthRepository {
         displayName: String,
     ): Result<UserSession>
 
+    suspend fun resetPassword(email: String): Result<Unit> = Result.success(Unit)
+
     suspend fun signOut(): Result<Unit>
 
     suspend fun deleteAccount(): Result<Unit>

@@ -37,6 +37,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.AuthSessionStore
 import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.data.local.SampleMachines
@@ -47,6 +48,7 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
 import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
 import com.kaucjomat.go.ui.navigation.TopLevelDestination
+import com.kaucjomat.go.ui.screens.tutorial.InteractiveTutorialScreen
 import com.kaucjomat.go.ui.screens.welcome.StartupWelcomeScreen
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlinx.coroutines.delay
@@ -111,6 +113,7 @@ fun KaucjomatGoApp(
     val isPreview = LocalInspectionMode.current
     val session by AppRepositories.authRepository.session.collectAsState()
     var showStartupScreen by rememberSaveable { mutableStateOf(!isPreview) }
+    var showFirstLaunchTutorial by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* Zgoda lub odmowa zostaje obsłużona w systemie */ }
@@ -146,8 +149,13 @@ fun KaucjomatGoApp(
     }
 
     val transitionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val launchStage = when {
+        showStartupScreen -> 0
+        showFirstLaunchTutorial -> 1
+        else -> 2
+    }
     AnimatedContent(
-        targetState = showStartupScreen,
+        targetState = launchStage,
         transitionSpec = {
             // Lekkie crossfade bez skalowania natywnego MapView (eliminuje przycinki GPU na wejściu na mapę)
             fadeIn(
@@ -158,43 +166,62 @@ fun KaucjomatGoApp(
         },
         modifier = modifier.fillMaxSize(),
         label = "startup_app_transition",
-    ) { isWelcomeVisible ->
-        if (isWelcomeVisible) {
-            StartupWelcomeScreen(
-                isAlreadyAuthenticated = session.isAuthenticated,
-                isDarkTheme = isDarkTheme,
-                onContinueToApp = { showStartupScreen = false },
-            )
-        } else {
-            val backStackEntry by navController.currentBackStackEntryAsState()
-            val currentRoute = backStackEntry?.destination?.route
-            val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
-
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = {
-                    if (showBottomBar) {
-                        KaucjomatBottomBar(
-                            currentRoute = currentRoute,
-                            onNavigate = { destination ->
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                        )
-                    }
-                },
-            ) { innerPadding ->
-                KaucjomatNavHost(
-                    navController = navController,
+    ) { stage ->
+        when (stage) {
+            0 -> {
+                StartupWelcomeScreen(
+                    isAlreadyAuthenticated = session.isAuthenticated,
                     isDarkTheme = isDarkTheme,
-                    onToggleDarkTheme = onToggleDarkTheme,
-                    modifier = Modifier.padding(innerPadding),
+                    onContinueToApp = {
+                        showStartupScreen = false
+                        if (!isPreview && !AppCompliancePrefs.isTutorialCompleted(context)) {
+                            showFirstLaunchTutorial = true
+                        }
+                    },
                 )
+            }
+
+            1 -> {
+                InteractiveTutorialScreen(
+                    isFirstLaunch = true,
+                    onFinish = {
+                        AppCompliancePrefs.markTutorialCompleted(context)
+                        showFirstLaunchTutorial = false
+                    },
+                )
+            }
+
+            else -> {
+                val backStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = backStackEntry?.destination?.route
+                val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    bottomBar = {
+                        if (showBottomBar) {
+                            KaucjomatBottomBar(
+                                currentRoute = currentRoute,
+                                onNavigate = { destination ->
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                            )
+                        }
+                    },
+                ) { innerPadding ->
+                    KaucjomatNavHost(
+                        navController = navController,
+                        isDarkTheme = isDarkTheme,
+                        onToggleDarkTheme = onToggleDarkTheme,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
             }
         }
     }

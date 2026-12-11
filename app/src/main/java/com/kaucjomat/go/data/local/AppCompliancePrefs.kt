@@ -5,6 +5,7 @@ import android.content.Context
 private const val COMPLIANCE_PREFS_NAME = "kaucjomat_compliance_prefs"
 private const val KEY_COMMUNITY_NOTICE_DISMISSED = "community_notice_dismissed"
 private const val KEY_HIDDEN_REVIEW_IDS = "hidden_review_ids"
+private const val KEY_TUTORIAL_COMPLETED = "interactive_tutorial_completed"
 
 /**
  * Lokalny stan komunikatów informacyjnych (dymek społecznościowy) oraz lokalnie ukrytych
@@ -41,5 +42,18 @@ object AppCompliancePrefs {
             .putStringSet(KEY_HIDDEN_REVIEW_IDS, updated.map { it.toString() }.toSet())
             .apply()
         return updated
+    }
+
+    fun isTutorialCompleted(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(COMPLIANCE_PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_TUTORIAL_COMPLETED, false)
+
+    fun markTutorialCompleted(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(COMPLIANCE_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_TUTORIAL_COMPLETED, true)
+            .apply()
     }
 }

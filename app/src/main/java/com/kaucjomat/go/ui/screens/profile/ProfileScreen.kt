@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Recycling
 import androidx.compose.material.icons.outlined.Storefront
@@ -103,6 +104,7 @@ fun ProfileScreen(
     onOpenStoreDashboard: () -> Unit = {},
     onOpenAdminRequests: () -> Unit = {},
     onOpenAdminMachines: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
@@ -437,6 +439,15 @@ fun ProfileScreen(
                     onClick = onOpenAdminRequests,
                 )
             }
+
+            RoleShortcutCard(
+                title = "Samouczek — jak działa aplikacja?",
+                subtitle = "Animowany przewodnik po mapie, zwrotach, opiniach i panelu sklepu",
+                icon = Icons.Outlined.PlayCircleOutline,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                onClick = onOpenTutorial,
+            )
 
             RoleShortcutCard(
                 title = "Polityka prywatności i dane (RODO)",

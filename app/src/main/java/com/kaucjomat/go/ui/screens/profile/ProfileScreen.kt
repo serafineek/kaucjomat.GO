@@ -522,8 +522,8 @@ fun ProfileScreen(
             text = {
                 Text(
                     text = "Kaucjomat.GO jest niezależną aplikacją społecznościową - nie jest oficjalnie powiązana z żadną siecią handlową (Biedronka, Lidl, Kaufland, Auchan itp.).\n\n" +
-                        "Stan zapełnienia oraz sprawność automatów mają charakter szacunkowy i opierają się na rzetelnych zgłoszeniach społeczności.\n\n" +
-                        "Dane mapowe i trasy: © OpenStreetMap contributors (licencja ODbL), OpenFreeMap, MapLibre oraz OSRM.",
+                        "Stan zapełnienia, sprawność automatów oraz statystyki kaucji mają charakter wyłącznie orientacyjny - aplikacja nie wypłaca żadnych pieniędzy.\n\n" +
+                        "Dane mapowe, trasy i opcjonalny podgląd okolicy: © OpenStreetMap contributors (licencja ODbL), OpenFreeMap, MapLibre, OSRM oraz Mapillary (CC BY-SA 4.0).",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },

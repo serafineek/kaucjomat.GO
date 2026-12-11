@@ -13,6 +13,7 @@ import com.kaucjomat.go.domain.repository.MachinePhotoRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -55,6 +56,7 @@ class SupabaseMachinePhotoRepository(
             val bucket = client.storage.from(MACHINE_PHOTOS_BUCKET)
             bucket.upload(objectPath, jpegBytes) {
                 upsert = false
+                contentType = ContentType.Image.JPEG
             }
             val publicUrl = bucket.publicUrl(objectPath)
 
@@ -83,6 +85,39 @@ class SupabaseMachinePhotoRepository(
         }
     }
 
+    override suspend fun submitPhotoProposalForMachine(
+        machineId: Long,
+        imageUri: Uri,
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.client
+            ?: return@withContext AppRepositories.photoProposalRepository.submitPhotoProposal(
+                machineId = machineId,
+                photoUrl = imageUri.toString(),
+            )
+        val userId = client.auth.currentUserOrNull()?.id
+            ?: return@withContext Result.failure(
+                IllegalStateException("Zaloguj się, aby zaproponować zdjęcie kaucjomatu."),
+            )
+
+        runCatching {
+            val jpegBytes = compressUriToJpeg(imageUri)
+            val objectPath = "photo-proposals/${userId}_${machineId}_${System.currentTimeMillis()}.jpg"
+            val bucket = client.storage.from(MACHINE_PHOTOS_BUCKET)
+            bucket.upload(objectPath, jpegBytes) {
+                upsert = false
+                contentType = ContentType.Image.JPEG
+            }
+            val publicUrl = bucket.publicUrl(objectPath)
+
+            AppRepositories.photoProposalRepository
+                .submitPhotoProposal(machineId = machineId, photoUrl = publicUrl)
+                .getOrElse { err ->
+                    runCatching { bucket.delete(objectPath) }
+                    throw err
+                }
+        }
+    }
+
     override suspend fun uploadProposalPhoto(imageUri: Uri): Result<String> = withContext(Dispatchers.IO) {
         val client = SupabaseClientProvider.client
             ?: return@withContext Result.failure(
@@ -99,6 +134,7 @@ class SupabaseMachinePhotoRepository(
             val bucket = client.storage.from(MACHINE_PHOTOS_BUCKET)
             bucket.upload(objectPath, jpegBytes) {
                 upsert = false
+                contentType = ContentType.Image.JPEG
             }
             bucket.publicUrl(objectPath)
         }

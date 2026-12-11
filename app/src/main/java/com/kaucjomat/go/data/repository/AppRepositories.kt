@@ -8,6 +8,7 @@ import com.kaucjomat.go.domain.repository.MachinePhotoRepository
 import com.kaucjomat.go.domain.repository.MachineProposalRepository
 import com.kaucjomat.go.domain.repository.MachineRepository
 import com.kaucjomat.go.domain.repository.PackageReturnRepository
+import com.kaucjomat.go.domain.repository.PhotoProposalRepository
 import com.kaucjomat.go.domain.repository.ReportRepository
 import com.kaucjomat.go.domain.repository.ReviewRepository
 import com.kaucjomat.go.domain.repository.StoreAlertRepository
@@ -40,6 +41,10 @@ object AppRepositories {
 
     val contentReportRepository: ContentReportRepository by lazy {
         SupabaseContentReportRepository()
+    }
+
+    val photoProposalRepository: PhotoProposalRepository by lazy {
+        SupabasePhotoProposalRepository()
     }
 
     val reviewRepository: ReviewRepository by lazy {

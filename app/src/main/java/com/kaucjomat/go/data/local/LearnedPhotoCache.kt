@@ -6,6 +6,7 @@ import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -152,6 +153,7 @@ object LearnedPhotoCache {
                 runCatching {
                     bucket.upload(objectPath, jpegBytes) {
                         upsert = false
+                        contentType = ContentType.Image.JPEG
                     }
                 }
                 val publicUrl = bucket.publicUrl(objectPath)

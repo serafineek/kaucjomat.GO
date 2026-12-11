@@ -76,14 +76,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
@@ -94,6 +98,7 @@ import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineProposal
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.ModerationAction
+import com.kaucjomat.go.domain.model.PhotoProposal
 import com.kaucjomat.go.domain.model.StoreApplication
 import com.kaucjomat.go.domain.repository.UgcTargetType
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
@@ -152,6 +157,7 @@ fun AdminPanelScreen(
     var refreshKey by remember { mutableIntStateOf(0) }
 
     var contentReports by remember { mutableStateOf<List<ContentReport>>(emptyList()) }
+    var photoProposals by remember { mutableStateOf<List<PhotoProposal>>(emptyList()) }
     var applications by remember { mutableStateOf<List<StoreApplication>>(emptyList()) }
     var proposals by remember { mutableStateOf<List<MachineProposal>>(emptyList()) }
 
@@ -160,6 +166,7 @@ fun AdminPanelScreen(
     var showOnlyPendingProposals by remember { mutableStateOf(true) }
 
     var processingReportIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var processingPhotoProposalIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var processingAppIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var processingProposalIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var processingMachineIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -184,6 +191,14 @@ fun AdminPanelScreen(
             AppRepositories.contentReportRepository
                 .observeAllReports()
                 .collect { contentReports = it }
+        }
+    }
+
+    LaunchedEffect(isPreview, refreshKey) {
+        if (!isPreview) {
+            AppRepositories.photoProposalRepository
+                .observeAllPhotoProposals()
+                .collect { photoProposals = it }
         }
     }
 
@@ -265,6 +280,7 @@ fun AdminPanelScreen(
         selectedTab = selectedTab,
         onSelectTab = { selectedTab = it },
         contentReports = contentReports,
+        photoProposals = photoProposals,
         applications = applications,
         proposals = proposals,
         machines = displayedMachines,
@@ -282,6 +298,7 @@ fun AdminPanelScreen(
         onMachineStatusFilterChange = { machineStatusFilter = it },
         isSearchingMachines = isSearchingMachines,
         processingReportIds = processingReportIds,
+        processingPhotoProposalIds = processingPhotoProposalIds,
         processingAppIds = processingAppIds,
         processingProposalIds = processingProposalIds,
         processingMachineIds = processingMachineIds,
@@ -291,6 +308,7 @@ fun AdminPanelScreen(
             refreshKey += 1
             scope.launch {
                 AppRepositories.contentReportRepository.refreshReports()
+                AppRepositories.photoProposalRepository.refreshPhotoProposals()
                 AppRepositories.machineRepository.invalidateCache()
                 snackbarHostState.showSnackbar("Odświeżono dane panelu administratora.")
             }
@@ -310,6 +328,36 @@ fun AdminPanelScreen(
                     snackbarHostState.showSnackbar("Odrzucono zgłoszenie - treść pozostaje widoczna.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Nie udało się zapisać decyzji.")
+                }
+            }
+        },
+        onReviewPhotoProposal = { proposal, approved ->
+            if (processingPhotoProposalIds.contains(proposal.id)) return@AdminPanelContent
+            processingPhotoProposalIds = processingPhotoProposalIds + proposal.id
+            scope.launch {
+                val res = AppRepositories.photoProposalRepository.reviewPhotoProposal(
+                    proposalId = proposal.id,
+                    approved = approved,
+                )
+                processingPhotoProposalIds = processingPhotoProposalIds - proposal.id
+                res.onSuccess {
+                    if (approved) {
+                        LearnedPhotoCache.saveRemotePhotoUrl(proposal.machineId, proposal.proposedPhotoUrl)
+                        machineById[proposal.machineId]?.let { existing ->
+                            onMachineUpdated(existing.copy(photoUrl = proposal.proposedPhotoUrl))
+                        }
+                        snackbarHostState.showSnackbar(
+                            "Zaakceptowano nowe zdjęcie dla ${proposal.machineName}!",
+                        )
+                    } else {
+                        snackbarHostState.showSnackbar(
+                            "Odrzucono propozycję zdjęcia dla ${proposal.machineName}.",
+                        )
+                    }
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        err.message ?: "Nie udało się zapisać decyzji o zdjęciu.",
+                    )
                 }
             }
         },
@@ -562,6 +610,7 @@ private fun AdminPanelContent(
     selectedTab: AdminTab,
     onSelectTab: (AdminTab) -> Unit,
     contentReports: List<ContentReport>,
+    photoProposals: List<PhotoProposal>,
     applications: List<StoreApplication>,
     proposals: List<MachineProposal>,
     machines: List<Machine>,
@@ -579,6 +628,7 @@ private fun AdminPanelContent(
     onMachineStatusFilterChange: (MachineStatusFilter) -> Unit,
     isSearchingMachines: Boolean,
     processingReportIds: Set<Long>,
+    processingPhotoProposalIds: Set<Long>,
     processingAppIds: Set<Long>,
     processingProposalIds: Set<Long>,
     processingMachineIds: Set<Long>,
@@ -588,6 +638,7 @@ private fun AdminPanelContent(
     onOpenMachineDetails: (Long) -> Unit,
     onRequestRemoveReportedContent: (ContentReport) -> Unit,
     onDismissReport: (ContentReport) -> Unit,
+    onReviewPhotoProposal: (PhotoProposal, Boolean) -> Unit,
     onReviewApplication: (StoreApplication, Boolean) -> Unit,
     onReviewProposal: (MachineProposal, Boolean) -> Unit,
     onAddMachineClick: () -> Unit,
@@ -597,13 +648,19 @@ private fun AdminPanelContent(
     modifier: Modifier = Modifier,
 ) {
     val pendingReportsCount = contentReports.count { it.status == ContentReportStatus.PENDING }
+    val pendingPhotoProposalsCount = photoProposals.count { it.status == ApplicationStatus.PENDING }
+    val pendingModerationCount = pendingReportsCount + pendingPhotoProposalsCount
     val pendingAppsCount = applications.count { it.status == ApplicationStatus.PENDING }
     val pendingProposalsCount = proposals.count { it.status == ApplicationStatus.PENDING }
-    val totalPending = pendingReportsCount + pendingAppsCount + pendingProposalsCount
+    val totalPending = pendingModerationCount + pendingAppsCount + pendingProposalsCount
 
     val visibleReports = remember(contentReports, showOnlyPendingReports) {
         val sorted = contentReports.sortedBy { it.status != ContentReportStatus.PENDING }
         if (showOnlyPendingReports) sorted.filter { it.status == ContentReportStatus.PENDING } else sorted
+    }
+    val visiblePhotoProposals = remember(photoProposals, showOnlyPendingReports) {
+        val sorted = photoProposals.sortedBy { it.status != ApplicationStatus.PENDING }
+        if (showOnlyPendingReports) sorted.filter { it.status == ApplicationStatus.PENDING } else sorted
     }
     val visibleApps = remember(applications, showOnlyPendingApps) {
         val sorted = applications.sortedBy { it.status != ApplicationStatus.PENDING }
@@ -683,7 +740,7 @@ private fun AdminPanelContent(
             ) {
                 AdminTab.entries.forEach { tab ->
                     val badgeCount = when (tab) {
-                        AdminTab.MODERATION -> pendingReportsCount
+                        AdminTab.MODERATION -> pendingModerationCount
                         AdminTab.STORES -> pendingAppsCount
                         AdminTab.PROPOSALS -> pendingProposalsCount
                         AdminTab.MACHINES -> 0
@@ -730,19 +787,19 @@ private fun AdminPanelContent(
             when (selectedTab) {
                 AdminTab.MODERATION -> {
                     PendingHistoryFilterBar(
-                        pendingCount = pendingReportsCount,
-                        totalCount = contentReports.size,
+                        pendingCount = pendingModerationCount,
+                        totalCount = contentReports.size + photoProposals.size,
                         showOnlyPending = showOnlyPendingReports,
                         onSelectOnlyPending = onTogglePendingReports,
                     )
-                    if (visibleReports.isEmpty()) {
+                    if (visiblePhotoProposals.isEmpty() && visibleReports.isEmpty()) {
                         EmptyAdminTabState(
                             icon = Icons.Outlined.CheckCircleOutline,
-                            title = if (showOnlyPendingReports) "Brak zgłoszeń do moderacji" else "Brak historii zgłoszeń",
+                            title = if (showOnlyPendingReports) "Brak spraw do moderacji" else "Brak historii moderacji",
                             subtitle = if (showOnlyPendingReports) {
-                                "Gdy użytkownik zgłosi opinię lub zdjęcie kaucjomatu, pojawi się ono tutaj."
+                                "Gdy użytkownik zaproponuje zdjęcie kaucjomatu albo zgłosi opinię, pojawi się ono tutaj."
                             } else {
-                                "Żadne opinie ani zdjęcia nie zostały jeszcze zgłoszone."
+                                "Żadne zdjęcia ani opinie nie trafiły jeszcze do moderacji."
                             },
                         )
                     } else {
@@ -751,14 +808,53 @@ private fun AdminPanelContent(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(items = visibleReports, key = { it.id }) { report ->
-                                ModerationReportCard(
-                                    report = report,
-                                    isProcessing = processingReportIds.contains(report.id),
-                                    onOpenMachine = { onOpenMachineDetails(report.machineId) },
-                                    onRemoveContent = { onRequestRemoveReportedContent(report) },
-                                    onDismissReport = { onDismissReport(report) },
-                                )
+                            if (visiblePhotoProposals.isNotEmpty()) {
+                                item(key = "header_photo_proposals") {
+                                    Text(
+                                        text = "Propozycje zdjęć (${visiblePhotoProposals.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                items(
+                                    items = visiblePhotoProposals,
+                                    key = { "photo_proposal_${it.id}" },
+                                ) { proposal ->
+                                    ModerationPhotoProposalCard(
+                                        proposal = proposal,
+                                        isProcessing = processingPhotoProposalIds.contains(proposal.id),
+                                        onOpenMachine = { onOpenMachineDetails(proposal.machineId) },
+                                        onApprove = { onReviewPhotoProposal(proposal, true) },
+                                        onReject = { onReviewPhotoProposal(proposal, false) },
+                                    )
+                                }
+                            }
+
+                            if (visibleReports.isNotEmpty()) {
+                                if (visiblePhotoProposals.isNotEmpty()) {
+                                    item(key = "header_content_reports") {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Zgłoszone opinie i zdjęcia (${visibleReports.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                items(
+                                    items = visibleReports,
+                                    key = { "report_${it.id}" },
+                                ) { report ->
+                                    ModerationReportCard(
+                                        report = report,
+                                        isProcessing = processingReportIds.contains(report.id),
+                                        onOpenMachine = { onOpenMachineDetails(report.machineId) },
+                                        onRemoveContent = { onRequestRemoveReportedContent(report) },
+                                        onDismissReport = { onDismissReport(report) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -901,6 +997,213 @@ private fun PendingHistoryFilterBar(
                 { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
             } else null,
         )
+    }
+}
+
+@Composable
+private fun ModerationPhotoProposalCard(
+    proposal: PhotoProposal,
+    isProcessing: Boolean,
+    onOpenMachine: () -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+) {
+    val (statusLabel, statusBg, statusFg) = when (proposal.status) {
+        ApplicationStatus.PENDING -> Triple(
+            "Do akceptacji",
+            WarningAmberContainer,
+            OnWarningAmberContainer,
+        )
+        ApplicationStatus.APPROVED -> Triple(
+            "Zaakceptowane",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        ApplicationStatus.REJECTED -> Triple(
+            "Odrzucone",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+        )
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (proposal.status == ApplicationStatus.PENDING) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Photo,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "NOWE ZDJĘCIE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                    AdminStatusBadge(
+                        label = statusLabel,
+                        background = statusBg,
+                        foreground = statusFg,
+                    )
+                }
+                Text(
+                    text = proposal.createdAtLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenMachine),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = proposal.machineName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (proposal.machineAddress.isNotBlank()) {
+                        Text(
+                            text = proposal.machineAddress,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            AsyncImage(
+                model = proposal.proposedPhotoUrl,
+                contentDescription = "Proponowane zdjęcie ${proposal.machineName}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Przesłał: ${proposal.submitterName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (proposal.currentPhotoUrl.isNullOrBlank()) {
+                        "Pierwsze zdjęcie"
+                    } else {
+                        "Zastąpi obecne zdjęcie"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            if (proposal.status == ApplicationStatus.PENDING) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onReject,
+                        enabled = !isProcessing,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Odrzuć", fontWeight = FontWeight.Bold)
+                    }
+
+                    Button(
+                        onClick = onApprove,
+                        enabled = !isProcessing,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        if (isProcessing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Zatwierdź", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1742,6 +2045,7 @@ private fun AdminPanelPreview() {
             selectedTab = AdminTab.MODERATION,
             onSelectTab = {},
             contentReports = sampleReports,
+            photoProposals = emptyList(),
             applications = emptyList(),
             proposals = emptyList(),
             machines = sampleMachines,
@@ -1759,6 +2063,7 @@ private fun AdminPanelPreview() {
             onMachineStatusFilterChange = {},
             isSearchingMachines = false,
             processingReportIds = emptySet(),
+            processingPhotoProposalIds = emptySet(),
             processingAppIds = emptySet(),
             processingProposalIds = emptySet(),
             processingMachineIds = emptySet(),
@@ -1768,6 +2073,7 @@ private fun AdminPanelPreview() {
             onOpenMachineDetails = {},
             onRequestRemoveReportedContent = {},
             onDismissReport = {},
+            onReviewPhotoProposal = { _, _ -> },
             onReviewApplication = { _, _ -> },
             onReviewProposal = { _, _ -> },
             onAddMachineClick = {},

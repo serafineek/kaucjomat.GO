@@ -215,15 +215,30 @@ fun MachineDetailsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         isUploadingPhoto = true
         scope.launch {
-            val result = AppRepositories.photoRepository(context).uploadMachinePhoto(displayedMachine.id, uri)
-            isUploadingPhoto = false
-            result.onSuccess { uploadedUrl ->
-                val updated = displayedMachine.copy(photoUrl = uploadedUrl)
-                displayedMachine = updated
-                onMachineUpdated(updated)
-                snackbarHostState.showSnackbar("Zaktualizowano zdjęcie kaucjomatu")
-            }.onFailure { err ->
-                snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zdjęcia")
+            val repo = AppRepositories.photoRepository(context)
+            if (isAdmin) {
+                val result = repo.uploadMachinePhoto(displayedMachine.id, uri)
+                isUploadingPhoto = false
+                result.onSuccess { uploadedUrl ->
+                    val updated = displayedMachine.copy(photoUrl = uploadedUrl)
+                    displayedMachine = updated
+                    onMachineUpdated(updated)
+                    showPhotoDialog = false
+                    snackbarHostState.showSnackbar("Zaktualizowano zdjęcie kaucjomatu.")
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać zdjęcia.")
+                }
+            } else {
+                val result = repo.submitPhotoProposalForMachine(displayedMachine.id, uri)
+                isUploadingPhoto = false
+                result.onSuccess {
+                    showPhotoDialog = false
+                    snackbarHostState.showSnackbar(
+                        "Zdjęcie wysłane! Pojawi się na mapie po akceptacji administratora.",
+                    )
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(err.message ?: "Nie udało się wysłać propozycji zdjęcia.")
+                }
             }
         }
     }
@@ -545,6 +560,7 @@ fun MachineDetailsScreen(
                 }
             },
             isUploading = isUploadingPhoto,
+            requiresModeration = !isAdmin,
         )
     }
 

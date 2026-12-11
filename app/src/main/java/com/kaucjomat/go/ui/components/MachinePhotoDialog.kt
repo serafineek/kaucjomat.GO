@@ -66,6 +66,7 @@ fun MachinePhotoDialog(
     onUploadPhotoClick: (() -> Unit)? = null,
     onReportPhotoClick: (() -> Unit)? = null,
     isUploading: Boolean = false,
+    requiresModeration: Boolean = true,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -255,15 +256,26 @@ fun MachinePhotoDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (!hasPhoto) {
-                                    "Dodaj zdjęcie automatu"
-                                } else {
-                                    "Zmień zdjęcie automatu"
+                                text = when {
+                                    requiresModeration && !hasPhoto -> "Zaproponuj zdjęcie automatu"
+                                    requiresModeration -> "Zaproponuj nowe zdjęcie"
+                                    !hasPhoto -> "Dodaj zdjęcie automatu"
+                                    else -> "Zmień zdjęcie automatu"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                    }
+                    if (requiresModeration) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Zdjęcie trafi do weryfikacji i pojawi się na mapie po akceptacji administratora.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

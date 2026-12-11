@@ -64,6 +64,7 @@ class SupabaseAuthRepository : AuthRepository {
                     displayName = resolvedName,
                     role = UserRole.fromDbValue(profile?.role),
                     isAuthenticated = true,
+                    returnedCount = profile?.returnedCount ?: _session.value.returnedCount,
                 ),
             )
         }
@@ -105,6 +106,7 @@ class SupabaseAuthRepository : AuthRepository {
                 displayName = profile?.displayName ?: cleanEmail.substringBefore("@"),
                 role = UserRole.fromDbValue(profile?.role),
                 isAuthenticated = true,
+                returnedCount = profile?.returnedCount ?: 0,
             )
             updateAuthenticatedSession(newSession)
         }
@@ -162,6 +164,7 @@ class SupabaseAuthRepository : AuthRepository {
                 displayName = resolvedName,
                 role = UserRole.fromDbValue(profile?.role),
                 isAuthenticated = true,
+                returnedCount = profile?.returnedCount ?: 0,
             )
             updateAuthenticatedSession(newSession)
         }
@@ -262,7 +265,17 @@ class SupabaseAuthRepository : AuthRepository {
                 displayName = preservedName ?: fallbackName,
                 role = role,
                 isAuthenticated = true,
+                returnedCount = current.returnedCount,
             ),
+        )
+    }
+
+    override fun addReturnedItems(itemsCount: Int) {
+        if (itemsCount <= 0) return
+        val current = _session.value
+        if (!current.isAuthenticated) return
+        updateAuthenticatedSession(
+            current.copy(returnedCount = (current.returnedCount + itemsCount).coerceAtLeast(0)),
         )
     }
 

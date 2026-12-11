@@ -11,6 +11,7 @@ private const val KEY_USER_ID = "user_id"
 private const val KEY_EMAIL = "email"
 private const val KEY_DISPLAY_NAME = "display_name"
 private const val KEY_ROLE = "role"
+private const val KEY_RETURNED_COUNT = "returned_count"
 
 /**
  * Lekki magazyn lokalnej sesji użytkownika w SharedPreferences (bezpieczny no-op w testach JVM).
@@ -34,6 +35,7 @@ object AuthSessionStore {
             displayName = store.getString(KEY_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() } ?: "Użytkownik",
             role = UserRole.fromDbValue(store.getString(KEY_ROLE, null)),
             isAuthenticated = true,
+            returnedCount = store.getInt(KEY_RETURNED_COUNT, 0).coerceAtLeast(0),
         )
     }
 
@@ -49,6 +51,7 @@ object AuthSessionStore {
             .putString(KEY_EMAIL, session.email)
             .putString(KEY_DISPLAY_NAME, session.displayName)
             .putString(KEY_ROLE, session.role.dbValue)
+            .putInt(KEY_RETURNED_COUNT, session.returnedCount.coerceAtLeast(0))
             .apply()
     }
 

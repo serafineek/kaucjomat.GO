@@ -32,4 +32,6 @@ interface AuthRepository {
     suspend fun deleteAccount(): Result<Unit>
 
     fun switchDemoRole(role: UserRole)
+
+    fun addReturnedItems(itemsCount: Int) {}
 }

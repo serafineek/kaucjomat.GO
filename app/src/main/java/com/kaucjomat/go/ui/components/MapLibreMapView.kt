@@ -28,6 +28,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.kaucjomat.go.data.local.LearnedPhotoCache
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.RoutePoint
 import com.kaucjomat.go.location.UserLocation
 import com.kaucjomat.go.ui.util.MachinePhotoFallback
@@ -72,6 +73,10 @@ private const val ROUTE_SOURCE_ID = "kaucjomat-route-source"
 private const val ROUTE_LAYER_ID = "kaucjomat-route-layer"
 private const val PROP_MACHINE_ID = "machine_id"
 private const val PROP_PIN_IMAGE_ID = "pin_image_id"
+private const val PROP_IS_WORKING = "is_working"
+private const val PROP_IS_ALMOST = "is_almost"
+private const val PROP_CLUSTER_WORKING = "working_count"
+private const val PROP_CLUSTER_ALMOST = "almost_count"
 
 /**
  * Widok wektorowej mapy MapLibre z auto-centrowaniem GPS, linią trasy oraz pinezkami ze zdjęciem.
@@ -447,6 +452,8 @@ private suspend fun renderMachinePins(
                 Feature.fromGeometry(Point.fromLngLat(machine.longitude, machine.latitude)).apply {
                     addNumberProperty(PROP_MACHINE_ID, machine.id)
                     addStringProperty(PROP_PIN_IMAGE_ID, imageId)
+                    addNumberProperty(PROP_IS_WORKING, if (machine.status == MachineStatus.WORKING) 1 else 0)
+                    addNumberProperty(PROP_IS_ALMOST, if (machine.status == MachineStatus.ALMOST_FULL) 1 else 0)
                 },
             )
         }
@@ -462,6 +469,16 @@ private suspend fun renderMachinePins(
             .withClusterMaxZoom(CLUSTER_MAX_ZOOM)
             .withClusterRadius(CLUSTER_RADIUS_PX)
             .withClusterMinPoints(2)
+            .withClusterProperty(
+                PROP_CLUSTER_WORKING,
+                Expression.sum(Expression.accumulated(), Expression.get(PROP_CLUSTER_WORKING)),
+                Expression.get(PROP_IS_WORKING),
+            )
+            .withClusterProperty(
+                PROP_CLUSTER_ALMOST,
+                Expression.sum(Expression.accumulated(), Expression.get(PROP_CLUSTER_ALMOST)),
+                Expression.get(PROP_IS_ALMOST),
+            )
         style.addSource(GeoJsonSource(MACHINES_SOURCE_ID, collection, clusterOptions))
     }
 
@@ -477,18 +494,33 @@ private suspend fun renderMachinePins(
         style.addLayer(symbolLayer)
     }
 
+    // Inteligentny kolor klastra wg dostępności: zielony = są sprawne, bursztynowy = tylko prawie pełne, czerwony = wszystkie pełne/awaria
+    val clusterColorExpression = Expression.switchCase(
+        Expression.gt(Expression.get(PROP_CLUSTER_WORKING), Expression.literal(0)),
+        Expression.step(
+            Expression.get("point_count"),
+            Expression.color(0xFF1B6D3D.toInt()),
+            Expression.stop(10, Expression.color(0xFF13552F.toInt())),
+            Expression.stop(30, Expression.color(0xFF0A3D20.toInt())),
+        ),
+        Expression.gt(Expression.get(PROP_CLUSTER_ALMOST), Expression.literal(0)),
+        Expression.color(0xFFD97706.toInt()),
+        Expression.color(0xFFBA1A1A.toInt()),
+    )
+
     if (style.getLayer(CLUSTER_HALO_LAYER_ID) == null) {
         val haloLayer = CircleLayer(CLUSTER_HALO_LAYER_ID, MACHINES_SOURCE_ID)
             .withFilter(Expression.has("point_count"))
             .withProperties(
-                PropertyFactory.circleColor("#1B6D3D"),
-                PropertyFactory.circleOpacity(0.22f),
+                PropertyFactory.circleColor(clusterColorExpression),
+                PropertyFactory.circleOpacity(0.24f),
                 PropertyFactory.circleRadius(
                     Expression.step(
                         Expression.get("point_count"),
                         Expression.literal(24f),
                         Expression.stop(10, 28f),
                         Expression.stop(30, 33f),
+                        Expression.stop(100, 38f),
                     ),
                 ),
             )
@@ -499,20 +531,14 @@ private suspend fun renderMachinePins(
         val clusterCircleLayer = CircleLayer(CLUSTER_CIRCLES_LAYER_ID, MACHINES_SOURCE_ID)
             .withFilter(Expression.has("point_count"))
             .withProperties(
-                PropertyFactory.circleColor(
-                    Expression.step(
-                        Expression.get("point_count"),
-                        Expression.color(0xFF1B6D3D.toInt()),
-                        Expression.stop(10, Expression.color(0xFF13552F.toInt())),
-                        Expression.stop(30, Expression.color(0xFF0A3D20.toInt())),
-                    ),
-                ),
+                PropertyFactory.circleColor(clusterColorExpression),
                 PropertyFactory.circleRadius(
                     Expression.step(
                         Expression.get("point_count"),
                         Expression.literal(18f),
                         Expression.stop(10, 22f),
                         Expression.stop(30, 26f),
+                        Expression.stop(100, 30f),
                     ),
                 ),
                 PropertyFactory.circleStrokeWidth(2.5f),
@@ -525,7 +551,12 @@ private suspend fun renderMachinePins(
         val clusterCountLayer = SymbolLayer(CLUSTER_COUNT_LAYER_ID, MACHINES_SOURCE_ID)
             .withFilter(Expression.has("point_count"))
             .withProperties(
-                PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+                PropertyFactory.textField(
+                    Expression.coalesce(
+                        Expression.get("point_count_abbreviated"),
+                        Expression.toString(Expression.get("point_count")),
+                    ),
+                ),
                 PropertyFactory.textSize(13f),
                 PropertyFactory.textColor("#FFFFFF"),
                 PropertyFactory.textFont(arrayOf("Noto Sans Bold")),

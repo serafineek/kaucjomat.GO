@@ -1,5 +1,7 @@
 package com.kaucjomat.go.ui.screens.admin
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Refresh
@@ -1278,6 +1281,7 @@ private fun AdminNewProposalCard(
     onApprove: () -> Unit,
     onReject: () -> Unit,
 ) {
+    val context = LocalContext.current
     val (badgeBg, badgeFg, badgeLabel) = appStatusColors(proposal.status)
 
     Card(
@@ -1332,14 +1336,50 @@ private fun AdminNewProposalCard(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(
-                        text = "Godz. ${proposal.openingHours} • GPS: %.5f, %.5f".format(
-                            proposal.latitude,
-                            proposal.longitude,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Godz. ${proposal.openingHours} • %.5f, %.5f".format(
+                                proposal.latitude,
+                                proposal.longitude,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                val encodedLabel = Uri.encode("${proposal.storeName}, ${proposal.address}")
+                                val geoUri = Uri.parse(
+                                    "geo:${proposal.latitude},${proposal.longitude}?q=${proposal.latitude},${proposal.longitude}($encodedLabel)",
+                                )
+                                val webUri = Uri.parse(
+                                    "https://www.google.com/maps/search/?api=1&query=${proposal.latitude},${proposal.longitude}",
+                                )
+                                val opened = runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
+                                    true
+                                }.getOrDefault(false)
+                                if (!opened) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+                                    }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Map,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Pokaż na mapie", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     if (!proposal.note.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(

@@ -7,9 +7,13 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
+import io.ktor.client.engine.okhttp.OkHttp
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Dostarcza wspólną instancję klienta Supabase, jeśli skonfigurowano klucze w local.properties.
+ * Jawnie wymusza silnik OkHttp z pingInterval dla stabilnego połączenia WebSocket (Realtime).
  */
 object SupabaseClientProvider {
     val isConfigured: Boolean
@@ -24,10 +28,18 @@ object SupabaseClientProvider {
                 supabaseUrl = BuildConfig.SUPABASE_URL,
                 supabaseKey = BuildConfig.SUPABASE_ANON_KEY,
             ) {
+                httpEngine = OkHttp.create {
+                    config {
+                        pingInterval(20, TimeUnit.SECONDS)
+                        retryOnConnectionFailure(true)
+                    }
+                }
                 install(Postgrest)
                 install(Auth)
                 install(Storage)
-                install(Realtime)
+                install(Realtime) {
+                    reconnectDelay = 15.seconds
+                }
             }
         }
     }

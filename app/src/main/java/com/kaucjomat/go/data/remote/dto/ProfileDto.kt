@@ -8,4 +8,5 @@ data class ProfileDto(
     val id: String,
     @SerialName("display_name") val displayName: String = "Użytkownik",
     val role: String = "user",
+    @SerialName("returned_count") val returnedCount: Int = 0,
 )

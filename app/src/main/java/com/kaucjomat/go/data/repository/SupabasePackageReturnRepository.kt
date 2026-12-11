@@ -23,7 +23,9 @@ class SupabasePackageReturnRepository : PackageReturnRepository {
 
         val client = SupabaseClientProvider.client
         if (client == null) {
-            return Result.success(SampleMachines.recordPackageReturn(machineId, itemsCount))
+            val next = SampleMachines.recordPackageReturn(machineId, itemsCount)
+            AppRepositories.authRepository.addReturnedItems(itemsCount)
+            return Result.success(next)
         }
 
         return runCatching {
@@ -32,6 +34,7 @@ class SupabasePackageReturnRepository : PackageReturnRepository {
                 put("p_items_count", itemsCount)
             }
             val nextFill = client.postgrest.rpc("record_package_return", params).decodeAs<Int>()
+            AppRepositories.authRepository.addReturnedItems(itemsCount)
             AppRepositories.machineRepository.invalidateCache()
             nextFill
         }

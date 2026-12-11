@@ -50,12 +50,12 @@ object GooglePlacePhotoResolver {
     internal const val MAX_MONTHLY_REQUESTS = 2000
     internal const val DAY_MS = 24L * 60L * 60L * 1000L
     internal const val MONTH_MS = 30L * DAY_MS
-    internal const val NEGATIVE_CACHE_TTL_MS = 3L * DAY_MS
+    internal const val NEGATIVE_CACHE_TTL_MS = 2L * DAY_MS
     internal const val MAPILLARY_MEMORY_TTL_MS = 2L * 60L * 60L * 1000L
-    internal const val LOCKOUT_TTL_MS = 60L * 60L * 1000L
+    internal const val LOCKOUT_TTL_MS = 10L * 60L * 1000L
 
     private const val MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
-    private const val PREFS_NAME = "google_places_quota_guard"
+    private const val PREFS_NAME = "mapillary_photo_guard_v2"
     private const val KEY_DAY_START = "day_window_start"
     private const val KEY_DAY_COUNT = "day_request_count"
     private const val KEY_MONTH_START = "month_window_start"

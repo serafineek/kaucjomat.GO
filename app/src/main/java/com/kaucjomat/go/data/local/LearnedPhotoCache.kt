@@ -17,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 private const val PREFS_NAME = "learned_machine_photos"
 private const val KEY_PREFIX_LOCAL = "local_"
 private const val KEY_PREFIX_REMOTE = "remote_"
-private const val KEY_PREFIX_MISSING_AT = "missing_at_"
-private const val MISSING_CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
+private const val KEY_PREFIX_MISSING_AT = "mapillary_missing_at_v2_"
+private const val MISSING_CACHE_TTL_MS = 2L * 24L * 60L * 60L * 1000L
 private const val LEARNED_DIR = "learned_photos"
 private const val MACHINE_PHOTOS_BUCKET = "machine-photos"
 

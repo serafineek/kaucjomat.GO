@@ -402,20 +402,12 @@ fun ProfileScreen(
 
             if (session.role == UserRole.ADMIN) {
                 RoleShortcutCard(
-                    title = "Panel administratora — wnioski sklepów",
-                    subtitle = "Weryfikuj zgłoszenia i przydzielaj dostęp sklepom",
+                    title = "Panel Administratora",
+                    subtitle = "Moderacja opinii, wnioski sklepów, nowe punkty i baza automatów",
                     icon = Icons.Outlined.AdminPanelSettings,
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     onClick = onOpenAdminRequests,
-                )
-                RoleShortcutCard(
-                    title = "Panel administratora — zarządzanie kaucjomatami",
-                    subtitle = "Dodawaj, edytuj ze zdjęciem i usuwaj punkty na mapie",
-                    icon = Icons.Outlined.EditLocationAlt,
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    onClick = onOpenAdminMachines,
                 )
             }
 

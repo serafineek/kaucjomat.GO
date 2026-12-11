@@ -36,8 +36,8 @@ import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.location.LastLocationStore
 import com.kaucjomat.go.location.POLAND_CENTER_LOCATION
-import com.kaucjomat.go.ui.screens.admin.AdminMachinesScreen
-import com.kaucjomat.go.ui.screens.admin.AdminRequestsScreen
+import com.kaucjomat.go.ui.screens.admin.AdminPanelScreen
+import com.kaucjomat.go.ui.screens.admin.AdminTab
 import com.kaucjomat.go.ui.screens.details.MachineDetailsScreen
 import com.kaucjomat.go.ui.screens.favorites.FavoritesScreen
 import com.kaucjomat.go.ui.screens.map.MapScreen
@@ -206,9 +206,14 @@ fun KaucjomatNavHost(
                     onNavigateBack = { navController.popBackStack() },
                 )
             } else {
-                AdminRequestsScreen(
+                AdminPanelScreen(
                     machines = areaMachines,
+                    referenceLocation = activeReferenceLocation,
+                    initialTab = AdminTab.MODERATION,
                     onNavigateBack = { navController.popBackStack() },
+                    onOpenMachineDetails = { machineId ->
+                        navController.navigate(AppRoutes.machineDetails(machineId))
+                    },
                 )
             }
         }
@@ -219,9 +224,14 @@ fun KaucjomatNavHost(
                     onNavigateBack = { navController.popBackStack() },
                 )
             } else {
-                AdminMachinesScreen(
+                AdminPanelScreen(
                     machines = areaMachines,
+                    referenceLocation = activeReferenceLocation,
+                    initialTab = AdminTab.MACHINES,
                     onNavigateBack = { navController.popBackStack() },
+                    onOpenMachineDetails = { machineId ->
+                        navController.navigate(AppRoutes.machineDetails(machineId))
+                    },
                 )
             }
         }

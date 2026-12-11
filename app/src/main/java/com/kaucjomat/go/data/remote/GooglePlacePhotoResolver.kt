@@ -134,6 +134,12 @@ object GooglePlacePhotoResolver {
             }
         }
 
+        val hasServerSession = SupabaseClientProvider.client?.auth?.currentAccessTokenOrNull()?.isNotBlank() == true
+        val hasDirectKey = BuildConfig.GOOGLE_PLACES_API_KEY.isNotBlank()
+        if (!hasServerSession && !hasDirectKey) {
+            return PlacePhotoResolveResult.TransientError
+        }
+
         if (!tryAcquireQuotaSlot()) {
             return PlacePhotoResolveResult.QuotaOrCircuitBlocked
         }

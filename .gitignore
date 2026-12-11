@@ -23,3 +23,5 @@ captures/
 *.keystore
 !debug.keystore
 keystore.properties
+app/google-services.json
+*firebase-adminsdk*.json

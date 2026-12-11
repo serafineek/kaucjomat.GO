@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NearMe
@@ -325,6 +326,21 @@ fun MachineDetailsScreen(
                 resolvedPhoto = resolvedPhoto,
                 onPhotoClick = { showPhotoDialog = true },
             )
+
+            if (resolvedPhoto.isMapillaryPreview) {
+                MapillaryAttributionNote(
+                    onAddPhotoClick = {
+                        if (session.isAuthenticated) {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        } else {
+                            authIntent = "PHOTO"
+                            showAuthDialog = true
+                        }
+                    },
+                )
+            }
 
             DetailsQuickMetricsRow(
                 machine = displayedMachine,
@@ -874,6 +890,54 @@ private fun DetailsHeroPhotoCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MapillaryAttributionNote(
+    onAddPhotoClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        onClick = onAddPhotoClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Orientacyjne ujęcie ulicy z otwartych zasobów Mapillary (CC BY-SA 4.0).",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Dodaj własne zdjęcie automatu, aby poprawić wygląd tej strony i pomóc innym znaleźć punkt.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.AddAPhoto,
+                contentDescription = "Dodaj zdjęcie automatu",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

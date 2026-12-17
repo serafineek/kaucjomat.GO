@@ -39,47 +39,50 @@
 </head>
 <body>
   <h1>Polityka prywatności (RODO) - Kaucjomat.GO</h1>
-  <p class="meta">Obowiązuje od: 11 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
+  <p class="meta">Obowiązuje od: 17 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
 
   <div class="tldr">
     <h2 style="margin-top:0;">W skrócie (najważniejsze w 20 sekund)</h2>
     <ul>
-      <li><strong>Bez reklam i bez śledzenia:</strong> nie pokazujemy reklam, nie sprzedajemy danych i nie używamy <code>AD_ID</code>.</li>
+      <li><strong>Bez reklam i bez śledzenia:</strong> nie pokazujemy reklam, nie sprzedajemy danych i nie używamy identyfikatora reklamowego <code>AD_ID</code>.</li>
       <li><strong>GPS tylko na ekranie:</strong> lokalizację sprawdzamy wyłącznie przy otwartej aplikacji (brak śledzenia w tle).</li>
       <li><strong>Mapa bez logowania:</strong> punkty możesz przeglądać anonimowo; konto jest potrzebne tylko do opinii, zwrotów i zdjęć.</li>
+      <li><strong>Ochrona zdjęć:</strong> przed wysłaniem zdjęcia aplikacja automatycznie usuwa metadane EXIF (w tym współrzędne GPS aparatu).</li>
       <li><strong>Pełna kontrola:</strong> konto usuniesz jednym kliknięciem w apce (<em>Profil → Usuń konto trwale</em>).</li>
     </ul>
   </div>
 
-  <h2>1. Administrator danych i kontakt (art. 13 RODO)</h2>
-  <p>Administratorem danych jest twórca projektu <strong>Kaucjomat.GO</strong>. Kontakt w sprawach RODO i prywatności: <a href="mailto:serafin24m@gmail.com">serafin24m@gmail.com</a>.</p>
+  <h2>1. Administrator danych i kontakt (art. 13 ust. 1 lit. a RODO)</h2>
+  <p>Administratorem danych osobowych przetwarzanych w aplikacji <strong>Kaucjomat.GO</strong> (<code>com.kaucjomat.go</code>) jest twórca projektu Kaucjomat.GO (dane dewelopera publikowane są w sekcji <em>Kontakt z deweloperem</em> na karcie aplikacji w Google Play). Kontakt w sprawach RODO i prywatności: <a href="mailto:serafin24m@gmail.com">serafin24m@gmail.com</a>.</p>
 
-  <h2>2. Jakie dane przetwarzamy i po co?</h2>
+  <h2>2. Zakres danych, cele i podstawy prawne (art. 6 RODO)</h2>
+  <p>Podanie danych jest dobrowolne — brak rejestracji nie blokuje przeglądania mapy i wyszukiwania kaucjomatów, ogranicza wyłącznie funkcje społecznościowe wymagające konta.</p>
   <ul>
-    <li><strong>Lokalizacja GPS (tylko na pierwszym planie):</strong> wycentrowanie mapy, dystans i trasa do kaucjomatu (zgoda w systemie Android - art. 6 ust. 1 lit. a RODO).</li>
-    <li><strong>Konto (e-mail, nazwa wyświetlana, UID, rola):</strong> logowanie i funkcje społecznościowe (wykonanie usługi wg <a href="terms.html">Regulaminu</a> - art. 6 ust. 1 lit. b RODO).</li>
-    <li><strong>Treści społeczności (UGC):</strong> opinie, zgłoszenia stanu, statystyki zwrotów, propozycje punktów i zdjęć oraz wnioski sklepów (nazwa, NIP) - realizacja usługi i ochrona anty-spamowa (art. 6 ust. 1 lit. b i f RODO).</li>
-    <li><strong>Token PUSH (FCM):</strong> opcjonalnie dla powiadomień sklepów o przepełnieniu (zgoda - art. 6 ust. 1 lit. a RODO; usuwany przy wylogowaniu).</li>
+    <li><strong>Lokalizacja GPS (przybliżona i dokładna — wyłącznie na pierwszym planie):</strong> wycentrowanie mapy, obliczenie dystansu i wyznaczenie trasy do kaucjomatu (zgoda w systemie Android — art. 6 ust. 1 lit. a RODO).</li>
+    <li><strong>Dane konta (adres e-mail, nazwa wyświetlana, identyfikator UID, rola):</strong> logowanie (e-mail/hasło lub Google Sign-In) i obsługa funkcji społecznościowych (wykonanie usługi wg <a href="terms.html">Regulaminu</a> — art. 6 ust. 1 lit. b RODO).</li>
+    <li><strong>Treści i aktywność społeczności (UGC):</strong> opinie, zgłoszenia awarii/przepełnienia, statystyki zwrotów, propozycje nowych punktów i zdjęć (kompresowanych lokalnie z usunięciem metadanych EXIF) oraz wnioski sklepów (nazwa firmy, NIP) — realizacja usługi (art. 6 ust. 1 lit. b RODO) oraz prawnie uzasadniony interes administratora w postaci ochrony anty-spamowej i moderacji treści (art. 6 ust. 1 lit. f RODO).</li>
+    <li><strong>Token powiadomień PUSH (Firebase Cloud Messaging):</strong> opcjonalnie dla kont sklepów w celu dostarczania alertów o przepełnieniu (zgoda — art. 6 ust. 1 lit. a RODO; token jest usuwany przy wylogowaniu).</li>
+  </ul>
+  <p>Nie stosujemy zautomatyzowanego podejmowania decyzji ani profilowania w rozumieniu art. 22 RODO.</p>
+
+  <h2>3. Odbiorcy danych, szyfrowanie i transfer poza EOG</h2>
+  <p>Wszystkie dane przesyłane są wyłącznie po szyfrowanym połączeniu HTTPS/TLS (<code>usesCleartextTraffic="false"</code>) do niezbędnych podmiotów przetwarzających:</p>
+  <ul>
+    <li><strong>Supabase Inc.</strong> — infrastruktura bazy danych PostgreSQL (z kontrolą dostępu Row-Level Security), uwierzytelniania i pamięci zdjęć (region UE),</li>
+    <li><strong>Google LLC / Firebase</strong> — opcjonalne logowanie przez konto Google (Credential Manager) oraz powiadomienia PUSH (FCM); ewentualny transfer poza EOG odbywa się na podstawie <em>EU-US Data Privacy Framework</em> oraz Standardowych Klauzul Umownych (SCC),</li>
+    <li><strong>OpenFreeMap / OpenStreetMap, OSRM, Mapillary</strong> — otwarte kafelki mapy, wyznaczanie tras i opcjonalny publiczny podgląd okolicy (na serwer Mapillary przesyłane są wyłącznie współrzędne kaucjomatu, bez danych użytkownika).</li>
   </ul>
 
-  <h2>3. Zewnętrzni dostawcy i bezpieczeństwo</h2>
-  <p>Wszystkie dane lecą po szyfrowanym połączeniu HTTPS/TLS do:</p>
+  <h2>4. Okres przechowywania danych (retencja)</h2>
   <ul>
-    <li><strong>Supabase</strong> - baza danych, logowanie i przechowywanie zdjęć,</li>
-    <li><strong>Google LLC / Firebase</strong> - opcjonalne logowanie Google i PUSH (transfer poza EOG na podstawie <em>EU-US Data Privacy Framework</em> i klauzul SCC),</li>
-    <li><strong>OpenFreeMap / OpenStreetMap, OSRM, Mapillary</strong> - otwarte mapy, trasy i opcjonalny widok ulicy.</li>
-  </ul>
-
-  <h2>4. Jak długo przechowujemy dane?</h2>
-  <ul>
-    <li>Dane konta i wnioski sklepowe - do czasu usunięcia konta.</li>
-    <li>Zgłoszenia moderacyjne i logi anty-spamowe - maksymalnie 12 miesięcy.</li>
-    <li>Po usunięciu konta publiczne opinie i zatwierdzone zdjęcia są anonimizowane (<code>user_id = NULL</code>), chyba że autor poprosi o usunięcie konkretnego zdjęcia.</li>
+    <li>Dane konta, profil i wnioski sklepowe — do momentu usunięcia konta przez użytkownika.</li>
+    <li>Zgłoszenia moderacyjne (UGC) oraz logi techniczne bezpieczeństwa i anty-spamu — maksymalnie 12 miesięcy.</li>
+    <li>Po usunięciu konta opublikowane wcześniej opinie, zatwierdzone zdjęcia i zbiorcze statystyki są trwale anonimizowane (<code>user_id = NULL</code>, brak powiązania z kontem). Na prośbę mailową usuwamy również wybrane zdjęcie.</li>
   </ul>
 
   <div class="card">
-    <h2 style="margin-top:0;">5. Twoje prawa i usuwanie konta</h2>
-    <p>Masz prawo do dostępu, sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia danych, sprzeciwu, cofnięcia zgody oraz skargi do <strong>Prezesa UODO (<a href="https://uodo.gov.pl">uodo.gov.pl</a>)</strong>.</p>
+    <h2 style="margin-top:0;">5. Prawa użytkownika i usuwanie konta</h2>
+    <p>Masz prawo dostępu do danych, ich sprostowania, usunięcia (<em>prawo do bycia zapomnianym</em>), ograniczenia przetwarzania, przenoszenia danych, wniesienia sprzeciwu (art. 6 ust. 1 lit. f RODO), cofnięcia zgody (GPS / PUSH) w dowolnym momencie oraz wniesienia skargi do organu nadzorczego — <strong>Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa, <a href="https://uodo.gov.pl" target="_blank" rel="noopener">uodo.gov.pl</a>)</strong>.</p>
     <p style="margin-bottom:0;">Instrukcja usunięcia konta: <a href="account-deletion.html">Usuwanie konta Kaucjomat.GO</a>.</p>
   </div>
 

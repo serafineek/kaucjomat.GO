@@ -530,8 +530,9 @@ fun MapScreen(
                             searchFocusPoints = listOf(RoutePoint(nearest.latitude, nearest.longitude))
                             searchFocusTrigger++
                             scope.launch {
+                                val cleanCode = nearest.code.trimStart('#')
                                 snackbarHostState.showSnackbar(
-                                    "Wybrano najbliższy wolny: #${nearest.code} (${nearest.fillPct}%)",
+                                    "Wybrano najbliższy wolny: #$cleanCode (${nearest.fillPct}%)",
                                 )
                             }
                         }

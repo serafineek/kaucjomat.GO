@@ -1,5 +1,7 @@
 <resources>
-    <style name="Theme.KaucjomatGo" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.KaucjomatGo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 
     <style name="Theme.KaucjomatGo.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#EBEDD8</item>

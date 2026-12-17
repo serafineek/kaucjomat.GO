@@ -731,7 +731,7 @@ private fun EcoImpactCard(
     } else {
         session
     }
-    val depositFormatted = String.format(Locale("pl", "PL"), "%.2f zł", effectiveSession.estimatedDepositPln)
+    val depositFormatted = String.format(Locale.forLanguageTag("pl-PL"), "%.2f zł", effectiveSession.estimatedDepositPln)
     val nextTarget = effectiveSession.ecoNextRankTarget
     val remaining = nextTarget?.let { (it - effectiveTotal).coerceAtLeast(0) }
     val monthlyHistory = stats?.monthlyHistory.orEmpty()

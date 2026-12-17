@@ -226,7 +226,7 @@ fun ProposeMachineDialog(
                                 userPhotoUri != null -> "Dodano własne zdjęcie lokalizacji"
                                 checkingGooglePhoto -> "Szukanie zdjęcia okolicy..."
                                 googlePhotoUrl != null -> "Znaleziono zdjęcie lokalizacji (możesz też dodać własne)"
-                                else -> "Zrób zdjęcie, wybierz z galerii lub sprawdź w Google (opcjonalnie):"
+                                else -> "Zrób zdjęcie, wybierz z galerii lub sprawdź podgląd okolicy (opcjonalnie):"
                             }
                             Text(
                                 text = photoStatusText,
@@ -267,7 +267,7 @@ fun ProposeMachineDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (checkingGooglePhoto) "Sprawdzanie..." else "Sprawdź zdjęcie w Google Maps",
+                                text = if (checkingGooglePhoto) "Sprawdzanie..." else "Sprawdź podgląd okolicy (Mapillary)",
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }

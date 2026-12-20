@@ -25,6 +25,7 @@
 # Credential Manager & Google Sign-In
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.api.identity.** { *; }
 -dontwarn androidx.credentials.**
 
 # Firebase Cloud Messaging

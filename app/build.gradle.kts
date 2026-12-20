@@ -122,6 +122,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.maplibre.android.sdk)
     implementation(libs.play.services.location)
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.google.id)

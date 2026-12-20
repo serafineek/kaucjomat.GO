@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,12 +65,14 @@ import com.kaucjomat.go.ui.navigation.TopLevelDestination
 import com.kaucjomat.go.ui.screens.tutorial.InteractiveTutorialScreen
 import com.kaucjomat.go.ui.screens.welcome.StartupWelcomeScreen
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
+import com.kaucjomat.go.ui.util.InAppUpdateController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 
 class MainActivity : ComponentActivity() {
     private val pendingNotificationMachineId = mutableStateOf<Long?>(null)
+    private lateinit var inAppUpdateController: InAppUpdateController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -75,6 +81,8 @@ class MainActivity : ComponentActivity() {
             splashViewProvider.remove()
         }
         super.onCreate(savedInstanceState)
+        inAppUpdateController = InAppUpdateController(this)
+        inAppUpdateController.start()
         AuthSessionStore.init(applicationContext)
         LearnedPhotoCache.init(applicationContext)
         GooglePlacePhotoResolver.init(applicationContext)
@@ -85,6 +93,7 @@ class MainActivity : ComponentActivity() {
             var isDarkTheme by rememberSaveable {
                 mutableStateOf(themePrefs.getBoolean("dark_theme", false))
             }
+            val isUpdateReadyToInstall by inAppUpdateController.isUpdateReadyToInstall.collectAsState()
 
             val view = LocalView.current
             DisposableEffect(isDarkTheme, view) {
@@ -118,9 +127,26 @@ class MainActivity : ComponentActivity() {
                     },
                     pendingNotificationMachineId = pendingNotificationMachineId.value,
                     onNotificationMachineConsumed = { pendingNotificationMachineId.value = null },
+                    isUpdateReadyToInstall = isUpdateReadyToInstall,
+                    onInstallDownloadedUpdate = { inAppUpdateController.completeUpdate() },
+                    onDismissUpdateBanner = { inAppUpdateController.dismissReadyBanner() },
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::inAppUpdateController.isInitialized) {
+            inAppUpdateController.onResume()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::inAppUpdateController.isInitialized) {
+            inAppUpdateController.release()
+        }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -146,6 +172,9 @@ fun KaucjomatGoApp(
     modifier: Modifier = Modifier,
     pendingNotificationMachineId: Long? = null,
     onNotificationMachineConsumed: () -> Unit = {},
+    isUpdateReadyToInstall: Boolean = false,
+    onInstallDownloadedUpdate: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -277,9 +306,27 @@ fun KaucjomatGoApp(
                 val currentTabRoute = TopLevelDestination.entries
                     .getOrNull(pagerState.currentPage)
                     ?.route
+                val updateSnackbarHostState = remember { SnackbarHostState() }
+
+                LaunchedEffect(isUpdateReadyToInstall) {
+                    if (isUpdateReadyToInstall) {
+                        val result = updateSnackbarHostState.showSnackbar(
+                            message = "Pobrano nową wersję Kaucjomat.GO",
+                            actionLabel = "Zainstaluj",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            onInstallDownloadedUpdate()
+                        } else {
+                            onDismissUpdateBanner()
+                        }
+                    }
+                }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    snackbarHost = { SnackbarHost(hostState = updateSnackbarHostState) },
                     bottomBar = {
                         if (showBottomBar) {
                             KaucjomatBottomBar(

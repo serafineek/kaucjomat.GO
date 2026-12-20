@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/play-store/feature-graphic-1024x500.png" alt="Kaucjomat.GO — banner aplikacji" width="100%" />
+<img src="docs/play-store/feature-graphic-1024x500.png" alt="Kaucjomat.GO - banner aplikacji" width="100%" />
 
 # ♻️ Kaucjomat.GO
 
@@ -22,20 +22,20 @@
 ## ✨ Główne funkcje
 
 ### 🗺️ Dla użytkowników
-- **Interaktywna mapa całej Polski (MapLibre + OpenFreeMap)** — inteligentne klastrowanie punktów wg dostępności, pinezki ze zdjęciem/statusem (`Działa`, `Prawie pełny`, `Pełny`, `Awaria`), centrowanie GPS oraz przycisk *„Szukaj w tym obszarze”*.
-- **Wyszukiwarka i przewijalna lista najbliższych** — szybkie wyszukiwanie sklepów/adresów w całej Polsce, przewijalna lista **30 najbliższych kaucjomatów**, filtry (`Wszystkie`, `Sprawne`, `Niepełne`, `Najbliżej`) oraz przycisk **„Najbliższy wolny”**.
-- **Wbudowana nawigacja Pieszo i Auto** — osobne trasy i realne czasy dojścia pieszo (`routed-foot`) oraz dojazdu samochodem (`routed-car`) z przełączaniem trybu na żywo i bezpośrednim przekazaniem trasy do Google Maps.
-- **Płynna nawigacja i zachowanie stanu** — szybkie przesuwanie zakładek (`Mapa` ↔ `Ulubione` ↔ `Profil`) z gestem swipe, historia zakładek pod przyciskiem *Cofnij*, ochrona przed przypadkowym wyjściem (podwójne *Cofnij*) oraz zachowanie pozycji mapy i wyszukiwania po powrocie ze szczegółów.
-- **Oddawanie opakowań i społeczność** — rejestracja oddanych opakowań (*„Oddałem opakowania”*) z dynamicznym szacowaniem zapełnienia kosza, zgłaszanie przepełnienia/awarii, opinie z oceną gwiazdkową, dodawanie własnych zdjęć oraz zgłaszanie nowych kaucjomatów.
-- **Logowanie i personalizacja** — logowanie przez **Google** (Credential Manager) lub e-mail (z podglądem hasła, walidacją powtórzenia i potwierdzeniem e-mail), tryb gościa, **Ulubione**, tryb jasny/ciemny (*Eko Szmaragd*) oraz wbudowane aktualizacje **Google Play In-App Updates**.
+- **Interaktywna mapa całej Polski (MapLibre + OpenFreeMap)** - inteligentne klastrowanie punktów wg dostępności, pinezki ze zdjęciem/statusem (`Działa`, `Prawie pełny`, `Pełny`, `Awaria`), centrowanie GPS oraz przycisk *„Szukaj w tym obszarze”*.
+- **Wyszukiwarka i przewijalna lista najbliższych** - szybkie wyszukiwanie sklepów/adresów w całej Polsce, przewijalna lista **30 najbliższych kaucjomatów**, filtry (`Wszystkie`, `Sprawne`, `Niepełne`, `Najbliżej`) oraz przycisk **„Najbliższy wolny”**.
+- **Wbudowana nawigacja Pieszo i Auto** - osobne trasy i realne czasy dojścia pieszo (`routed-foot`) oraz dojazdu samochodem (`routed-car`) z przełączaniem trybu na żywo i bezpośrednim przekazaniem trasy do Google Maps.
+- **Płynna nawigacja i zachowanie stanu** - szybkie przesuwanie zakładek (`Mapa` ↔ `Ulubione` ↔ `Profil`) z gestem swipe, historia zakładek pod przyciskiem *Cofnij*, ochrona przed przypadkowym wyjściem (podwójne *Cofnij*) oraz zachowanie pozycji mapy i wyszukiwania po powrocie ze szczegółów.
+- **Oddawanie opakowań i społeczność** - rejestracja oddanych opakowań (*„Oddałem opakowania”*) z dynamicznym szacowaniem zapełnienia kosza, zgłaszanie przepełnienia/awarii, opinie z oceną gwiazdkową, dodawanie własnych zdjęć oraz zgłaszanie nowych kaucjomatów.
+- **Logowanie i personalizacja** - logowanie przez **Google** (Credential Manager) lub e-mail (z podglądem hasła, walidacją powtórzenia i potwierdzeniem e-mail), tryb gościa, **Ulubione**, tryb jasny/ciemny (*Eko Szmaragd*) oraz wbudowane aktualizacje **Google Play In-App Updates**.
 
 ### 🏪 Dla sklepów
-- **Wniosek o weryfikację sklepu** — przypisanie kaucjomatu po nazwie podmiotu i NIP-ie do weryfikacji przez administratora.
-- **Panel sklepu (Dashboard)** — statystyki zwrotów (`Dzisiaj`, `Miesiąc`, `Śr. opróżnianie`), wykres godzin szczytu, historia alertów, przełącznik powiadomień **PUSH (FCM)** przy przepełnieniu oraz akcja **„Oznacz automat jako opróżniony (0%)”**.
+- **Wniosek o weryfikację sklepu** - przypisanie kaucjomatu po nazwie podmiotu i NIP-ie do weryfikacji przez administratora.
+- **Panel sklepu (Dashboard)** - statystyki zwrotów (`Dzisiaj`, `Miesiąc`, `Śr. opróżnianie`), wykres godzin szczytu, historia alertów, przełącznik powiadomień **PUSH (FCM)** przy przepełnieniu oraz akcja **„Oznacz automat jako opróżniony (0%)”**.
 
 ### 🛡️ Dla administratora
-- **Moderacja i wnioski** — akceptacja/odrzucanie wniosków sklepów, zgłoszonych nowych kaucjomatów, zdjęć społeczności oraz zgłoszeń treści (DSA).
-- **Zarządzanie mapą (CRUD)** — dodawanie, edycja i usuwanie punktów wraz z zarządzaniem zdjęciami w Supabase Storage.
+- **Moderacja i wnioski** - akceptacja/odrzucanie wniosków sklepów, zgłoszonych nowych kaucjomatów, zdjęć społeczności oraz zgłoszeń treści (DSA).
+- **Zarządzanie mapą (CRUD)** - dodawanie, edycja i usuwanie punktów wraz z zarządzaniem zdjęciami w Supabase Storage.
 
 ---
 

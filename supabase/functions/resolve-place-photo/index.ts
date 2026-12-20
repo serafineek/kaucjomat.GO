@@ -25,6 +25,35 @@ interface MapillaryImage {
 }
 
 const MAPILLARY_ATTRIBUTION = "Widok okolicy • Mapillary (CC BY-SA)";
+const validatedApiKeys = new Set<string>();
+
+async function isValidProjectApiKey(
+  providedApiKey: string,
+  expectedAnonKey: string,
+  supabaseUrl: string,
+): Promise<boolean> {
+  if (!providedApiKey) return false;
+  if (expectedAnonKey && providedApiKey === expectedAnonKey) return true;
+  if (validatedApiKeys.has(providedApiKey)) return true;
+  if (!supabaseUrl) return false;
+
+  // Weryfikacja przeciwko bramce projektu (działa jednocześnie dla klucza legacy `anon` eyJ... oraz `sb_publishable_...`)
+  try {
+    const checkRes = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/settings`, {
+      method: "GET",
+      headers: { apikey: providedApiKey },
+    });
+    if (checkRes.ok) {
+      if (validatedApiKeys.size < 8) {
+        validatedApiKeys.add(providedApiKey);
+      }
+      return true;
+    }
+  } catch (err) {
+    console.error("API key verification error:", err);
+  }
+  return false;
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
@@ -39,7 +68,8 @@ Deno.serve(async (req: Request) => {
 
     // Wymagaj poprawnego nagłówka apikey projektu Supabase (ochrona przed losowymi botami)
     const providedApiKey = (req.headers.get("apikey") ?? "").trim();
-    if (anonKey && providedApiKey !== anonKey) {
+    const apiKeyValid = await isValidProjectApiKey(providedApiKey, anonKey, supabaseUrl);
+    if (!apiKeyValid) {
       return jsonResponse({ error: "Unauthorized." }, 401);
     }
 

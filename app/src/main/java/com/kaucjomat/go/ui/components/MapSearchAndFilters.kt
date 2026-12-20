@@ -1,5 +1,6 @@
 package com.kaucjomat.go.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +67,7 @@ import com.kaucjomat.go.ui.util.formatDistanceMeters
 
 /**
  * Pasek wyszukiwania M3 oraz poziome chipy filtrów wyświetlane nad mapą.
+ * Po kliknięciu w pole pokazuje przewijalną listę najbliższych kaucjomatów lub wyników wyszukiwania.
  */
 @Composable
 fun MapSearchAndFilters(
@@ -72,8 +76,10 @@ fun MapSearchAndFilters(
     selectedFilter: MapFilter,
     onFilterSelected: (MapFilter) -> Unit,
     modifier: Modifier = Modifier,
+    isActiveTab: Boolean = true,
     avatarInitials: String = "KG",
     suggestions: List<Machine> = emptyList(),
+    nearbyMachines: List<Machine> = emptyList(),
     onSuggestionSelected: (Machine) -> Unit = {},
     onFindNearestAvailable: (() -> Unit)? = null,
     onSearchSubmit: () -> Unit = {},
@@ -81,7 +87,14 @@ fun MapSearchAndFilters(
     val focusManager = LocalFocusManager.current
     var isSearchFocused by remember { mutableStateOf(false) }
     var suggestionsDismissed by remember(query) { mutableStateOf(false) }
-    val showSuggestions = isSearchFocused && !suggestionsDismissed && query.trim().length >= 2 && suggestions.isNotEmpty()
+    val isSearchQueryActive = query.trim().length >= 2
+    val displayedMachines = if (isSearchQueryActive) suggestions else nearbyMachines
+    val showDropdown = isSearchFocused && !suggestionsDismissed && displayedMachines.isNotEmpty()
+
+    BackHandler(enabled = isActiveTab && showDropdown) {
+        suggestionsDismissed = true
+        focusManager.clearFocus()
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
@@ -142,6 +155,9 @@ fun MapSearchAndFilters(
                             .fillMaxWidth()
                             .onFocusChanged { focusState ->
                                 isSearchFocused = focusState.isFocused
+                                if (focusState.isFocused) {
+                                    suggestionsDismissed = false
+                                }
                             },
                     )
                 }
@@ -180,7 +196,7 @@ fun MapSearchAndFilters(
         Spacer(modifier = Modifier.height(8.dp))
 
         AnimatedVisibility(
-            visible = showSuggestions,
+            visible = showDropdown,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -194,57 +210,103 @@ fun MapSearchAndFilters(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    suggestions.forEachIndexed { index, machine ->
-                        val statusStyle = machineStatusStyle(machine.status)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    suggestionsDismissed = true
-                                    focusManager.clearFocus()
-                                    onSuggestionSelected(machine)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (isSearchQueryActive) {
+                                "Wyniki (${displayedMachines.size})"
+                            } else {
+                                "Najbliższe kaucjomaty (${displayedMachines.size})"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        IconButton(
+                            onClick = {
+                                suggestionsDismissed = true
+                                focusManager.clearFocus()
+                            },
+                            modifier = Modifier.size(24.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(statusStyle.barColor),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = machine.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = machine.address,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            val distancePrefix = machine.distanceMeters
-                                ?.let { "${formatDistanceMeters(it)} • " }
-                                .orEmpty()
-                            Text(
-                                text = "$distancePrefix${machine.fillPct}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Zwiń listę",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (index < suggestions.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                            )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                    ) {
+                        itemsIndexed(
+                            items = displayedMachines,
+                            key = { _, machine -> machine.id },
+                        ) { index, machine ->
+                            val statusStyle = machineStatusStyle(machine.status)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        suggestionsDismissed = true
+                                        focusManager.clearFocus()
+                                        onSuggestionSelected(machine)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(statusStyle.barColor),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = machine.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = machine.address,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val distancePrefix = machine.distanceMeters
+                                    ?.let { "${formatDistanceMeters(it)} • " }
+                                    .orEmpty()
+                                Text(
+                                    text = "$distancePrefix${machine.fillPct}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (index < displayedMachines.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                )
+                            }
                         }
                     }
                 }

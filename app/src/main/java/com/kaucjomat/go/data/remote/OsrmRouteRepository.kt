@@ -22,19 +22,65 @@ import kotlin.math.roundToInt
 
 private const val ROUTE_CACHE_TTL_MS = 10L * 60L * 1000L
 private const val ROUTE_CACHE_MAX_ENTRIES = 80
+private const val WALKING_METERS_PER_MINUTE = 78.0
+private const val DRIVING_METERS_PER_MINUTE = 480.0
+private const val MAX_PLAUSIBLE_WALK_SPEED_MPS = 2.2
 
 private data class CachedRouteEntry(
     val route: ActiveNavigationRoute,
     val cachedAtMs: Long,
 )
 
+internal data class RouteEndpointCandidate(
+    val url: String,
+    val isCarOnlyFallback: Boolean,
+)
+
 /**
- * Wyznacza trasę pieszą lub samochodową z darmowego API OSRM (OpenStreetMap)
- * z pamięcią podręczną (chroniącą darmowy limit zapytań) oraz fallbackiem offline.
+ * Wyznacza trasę pieszą lub samochodową z darmowego API OSRM / OpenStreetMap FOSSGIS
+ * (oddzielne profile pieszy i samochodowy) z pamięcią podręczną oraz fallbackiem offline.
  */
 object OsrmRouteRepository {
 
     private val routeCache = ConcurrentHashMap<String, CachedRouteEntry>()
+
+    internal fun buildEndpointCandidates(
+        origin: UserLocation,
+        destination: Machine,
+        mode: TravelMode,
+    ): List<RouteEndpointCandidate> {
+        val primaryUrl = when (mode) {
+            TravelMode.WALK -> String.format(
+                Locale.US,
+                "https://routing.openstreetmap.de/routed-foot/route/v1/foot/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+                origin.longitude,
+                origin.latitude,
+                destination.longitude,
+                destination.latitude,
+            )
+            TravelMode.DRIVE -> String.format(
+                Locale.US,
+                "https://routing.openstreetmap.de/routed-car/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+                origin.longitude,
+                origin.latitude,
+                destination.longitude,
+                destination.latitude,
+            )
+        }
+        val fallbackUrl = String.format(
+            Locale.US,
+            "https://router.project-osrm.org/route/v1/%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
+            mode.osrmProfile,
+            origin.longitude,
+            origin.latitude,
+            destination.longitude,
+            destination.latitude,
+        )
+        return listOf(
+            RouteEndpointCandidate(url = primaryUrl, isCarOnlyFallback = false),
+            RouteEndpointCandidate(url = fallbackUrl, isCarOnlyFallback = true),
+        )
+    }
 
     suspend fun fetchRoute(
         origin: UserLocation,
@@ -51,35 +97,17 @@ object OsrmRouteRepository {
         }
 
         val resolved = withContext(Dispatchers.IO) {
-            val url = String.format(
-                Locale.US,
-                "https://router.project-osrm.org/route/v1/%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
-                mode.osrmProfile,
-                origin.longitude,
-                origin.latitude,
-                destination.longitude,
-                destination.latitude,
-            )
-
-            val remote = runCatching {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 5_000
-                    readTimeout = 5_000
-                    setRequestProperty("User-Agent", "KaucjomatGO-Android/1.0")
-                }
-                try {
-                    if (connection.responseCode !in 200..299) {
-                        null
-                    } else {
-                        val body = connection.inputStream.bufferedReader().use { it.readText() }
-                        parseOsrmRouteJson(body, destination, mode)
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-
+            val candidates = buildEndpointCandidates(origin, destination, mode)
+            var remote: ActiveNavigationRoute? = null
+            for (candidate in candidates) {
+                remote = fetchFromEndpoint(
+                    url = candidate.url,
+                    destination = destination,
+                    mode = mode,
+                    isCarOnlyFallback = candidate.isCarOnlyFallback,
+                )
+                if (remote != null) break
+            }
             remote ?: buildFallbackRoute(origin, destination, mode)
         }
 
@@ -92,10 +120,40 @@ object OsrmRouteRepository {
         return resolved
     }
 
+    private fun fetchFromEndpoint(
+        url: String,
+        destination: Machine,
+        mode: TravelMode,
+        isCarOnlyFallback: Boolean,
+    ): ActiveNavigationRoute? = runCatching {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 4_500
+            readTimeout = 4_500
+            setRequestProperty("User-Agent", "KaucjomatGO-Android/1.0")
+        }
+        try {
+            if (connection.responseCode !in 200..299) {
+                null
+            } else {
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                parseOsrmRouteJson(
+                    rawJson = body,
+                    destination = destination,
+                    mode = mode,
+                    isCarOnlyFallback = isCarOnlyFallback,
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
     internal fun parseOsrmRouteJson(
         rawJson: String,
         destination: Machine,
         mode: TravelMode,
+        isCarOnlyFallback: Boolean = false,
     ): ActiveNavigationRoute? = runCatching {
         val root = Json.parseToJsonElement(rawJson).jsonObject
         if (root["code"]?.jsonPrimitive?.content != "Ok") return null
@@ -113,15 +171,38 @@ object OsrmRouteRepository {
         }
         if (points.size < 2) return null
 
+        val safeDistance = max(1, distanceMeters)
+        val durationMinutes = computeRouteDurationMinutes(
+            distanceMeters = safeDistance,
+            durationSeconds = durationSeconds,
+            mode = mode,
+            isCarOnlyFallback = isCarOnlyFallback,
+        )
+
         ActiveNavigationRoute(
             targetMachine = destination,
             travelMode = mode,
             points = points,
-            distanceMeters = max(1, distanceMeters),
-            durationMinutes = max(1, (durationSeconds / 60.0).roundToInt()),
+            distanceMeters = safeDistance,
+            durationMinutes = durationMinutes,
             isFallbackLine = false,
         )
     }.getOrNull()
+
+    private fun computeRouteDurationMinutes(
+        distanceMeters: Int,
+        durationSeconds: Double,
+        mode: TravelMode,
+        isCarOnlyFallback: Boolean,
+    ): Int {
+        if (mode == TravelMode.WALK) {
+            val impliedSpeedMps = if (durationSeconds > 0.0) distanceMeters / durationSeconds else Double.POSITIVE_INFINITY
+            if (isCarOnlyFallback || impliedSpeedMps > MAX_PLAUSIBLE_WALK_SPEED_MPS) {
+                return max(1, (distanceMeters / WALKING_METERS_PER_MINUTE).roundToInt())
+            }
+        }
+        return max(1, (durationSeconds / 60.0).roundToInt())
+    }
 
     fun buildFallbackRoute(
         origin: UserLocation,
@@ -135,8 +216,8 @@ object OsrmRouteRepository {
             destination.longitude,
         ).coerceAtLeast(1)
         val metersPerMinute = when (mode) {
-            TravelMode.WALK -> 78.0
-            TravelMode.DRIVE -> 480.0
+            TravelMode.WALK -> WALKING_METERS_PER_MINUTE
+            TravelMode.DRIVE -> DRIVING_METERS_PER_MINUTE
         }
         return ActiveNavigationRoute(
             targetMachine = destination,

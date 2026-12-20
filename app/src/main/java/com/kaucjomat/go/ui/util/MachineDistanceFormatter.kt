@@ -17,11 +17,26 @@ fun formatDistanceMeters(distanceMeters: Int): String =
     }
 
 /**
+ * Formatuje czas trwania w minutach na zwięzłą postać po polsku (np. "14 min" lub "1 godz. 12 min").
+ */
+fun formatDurationMinutes(durationMinutes: Int): String {
+    val safeMinutes = max(1, durationMinutes)
+    if (safeMinutes < 60) return "$safeMinutes min"
+    val hours = safeMinutes / 60
+    val remMinutes = safeMinutes % 60
+    return if (remMinutes == 0) {
+        "$hours godz."
+    } else {
+        "$hours godz. $remMinutes min"
+    }
+}
+
+/**
  * Formatuje dystans do kaucjomatu wraz z szacowanym czasem dojścia pieszo.
  */
 fun formatDistanceWithWalkTime(distanceMeters: Int?): String {
     if (distanceMeters == null) return "Odległość nieznana"
 
     val walkMinutes = max(1, (distanceMeters / WALKING_METERS_PER_MINUTE).roundToInt())
-    return "${formatDistanceMeters(distanceMeters)} • $walkMinutes min pieszo"
+    return "${formatDistanceMeters(distanceMeters)} • ${formatDurationMinutes(walkMinutes)} pieszo"
 }

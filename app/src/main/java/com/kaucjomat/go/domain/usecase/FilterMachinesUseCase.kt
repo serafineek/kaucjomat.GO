@@ -41,7 +41,7 @@ fun filterMachines(
 fun buildSearchSuggestions(
     machines: List<Machine>,
     query: String,
-    limit: Int = 5,
+    limit: Int = 30,
 ): List<Machine> {
     val trimmed = query.trim().lowercase()
     if (trimmed.length < 2) return emptyList()
@@ -61,6 +61,18 @@ fun buildSearchSuggestions(
         .take(limit)
         .toList()
 }
+
+/**
+ * Zwraca przewijalną listę najbliższych kaucjomatów posortowaną rosnąco po odległości.
+ */
+fun buildNearbyMachinesList(
+    machines: List<Machine>,
+    limit: Int = 30,
+): List<Machine> = machines
+    .asSequence()
+    .sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+    .take(limit)
+    .toList()
 
 /**
  * Wybiera najbliższy sprawny i niepełny kaucjomat (< 80% zapełnienia),

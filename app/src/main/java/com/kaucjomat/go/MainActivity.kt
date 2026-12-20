@@ -14,12 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,7 +41,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kaucjomat.go.data.local.AppCompliancePrefs
@@ -50,7 +53,10 @@ import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.notifications.KaucjomatFirebaseMessagingService
 import com.kaucjomat.go.ui.components.KaucjomatBottomBar
+import com.kaucjomat.go.ui.navigation.AppRoutes
+import com.kaucjomat.go.ui.navigation.DoubleBackExitGuard
 import com.kaucjomat.go.ui.navigation.KaucjomatNavHost
+import com.kaucjomat.go.ui.navigation.TabHistoryStack
 import com.kaucjomat.go.ui.navigation.TopLevelDestination
 import com.kaucjomat.go.ui.screens.tutorial.InteractiveTutorialScreen
 import com.kaucjomat.go.ui.screens.welcome.StartupWelcomeScreen
@@ -239,22 +245,50 @@ fun KaucjomatGoApp(
             else -> {
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = backStackEntry?.destination?.route
-                val showBottomBar = TopLevelDestination.entries.any { it.route == currentRoute }
+                val showBottomBar = currentRoute == null || currentRoute == AppRoutes.MAIN_TABS
+                val pagerState = rememberPagerState(
+                    initialPage = TopLevelDestination.MAP.ordinal,
+                    pageCount = { TopLevelDestination.entries.size },
+                )
+                val tabHistory = remember { TabHistoryStack(initialTab = TopLevelDestination.MAP.ordinal) }
+                val exitGuard = remember { DoubleBackExitGuard(windowMs = 2_000L) }
+                val tabScope = rememberCoroutineScope()
+
+                LaunchedEffect(pagerState.settledPage) {
+                    if (pagerState.settledPage != tabHistory.current) {
+                        tabHistory.visit(pagerState.settledPage)
+                        exitGuard.reset()
+                    }
+                }
+
+                fun selectTab(targetIndex: Int) {
+                    val clamped = targetIndex.coerceIn(0, TopLevelDestination.entries.lastIndex)
+                    if (clamped == pagerState.currentPage) return
+                    tabHistory.visit(clamped)
+                    exitGuard.reset()
+                    tabScope.launch {
+                        pagerState.animateScrollToPage(
+                            page = clamped,
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+
+                val currentTabRoute = TopLevelDestination.entries
+                    .getOrNull(pagerState.currentPage)
+                    ?.route
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     bottomBar = {
                         if (showBottomBar) {
                             KaucjomatBottomBar(
-                                currentRoute = currentRoute,
+                                currentRoute = currentTabRoute,
                                 onNavigate = { destination ->
-                                    navController.navigate(destination.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    selectTab(destination.ordinal)
+                                },
+                                onSwipeStep = { delta ->
+                                    selectTab(pagerState.currentPage + delta)
                                 },
                             )
                         }
@@ -262,6 +296,9 @@ fun KaucjomatGoApp(
                 ) { innerPadding ->
                     KaucjomatNavHost(
                         navController = navController,
+                        pagerState = pagerState,
+                        tabHistory = tabHistory,
+                        exitGuard = exitGuard,
                         isDarkTheme = isDarkTheme,
                         onToggleDarkTheme = onToggleDarkTheme,
                         pendingNotificationMachineId = pendingNotificationMachineId,

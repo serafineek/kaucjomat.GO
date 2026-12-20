@@ -7,6 +7,7 @@ import com.kaucjomat.go.data.remote.dto.ProfileDto
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.repository.AuthRepository
+import com.kaucjomat.go.ui.util.LegalLinks
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -201,7 +202,10 @@ class SupabaseAuthRepository : AuthRepository {
         }
 
         return runCatching {
-            client.auth.signUpWith(Email) {
+            client.auth.signUpWith(
+                provider = Email,
+                redirectUrl = LegalLinks.EMAIL_CONFIRMATION_REDIRECT_URL,
+            ) {
                 this.email = cleanEmail
                 this.password = password
                 data = buildJsonObject {

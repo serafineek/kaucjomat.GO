@@ -3,6 +3,7 @@ package com.kaucjomat.go
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.domain.model.MachineStatus
 import com.kaucjomat.go.domain.model.MapFilter
+import com.kaucjomat.go.domain.usecase.buildNearbyMachinesList
 import com.kaucjomat.go.domain.usecase.buildSearchSuggestions
 import com.kaucjomat.go.domain.usecase.filterMachines
 import com.kaucjomat.go.domain.usecase.findNearestAvailableMachine
@@ -58,6 +59,24 @@ class FilterMachinesUseCaseTest {
         assertTrue(suggestions.isNotEmpty())
         assertTrue(suggestions.size <= 3)
         assertTrue(suggestions.all { it.address.contains("rejtana", ignoreCase = true) })
+
+        val expanded = buildSearchSuggestions(sample, "rzesz")
+        assertTrue(expanded.size > 5 || expanded.size == sample.count {
+            it.name.contains("rzesz", ignoreCase = true) ||
+                it.storeName.contains("rzesz", ignoreCase = true) ||
+                it.address.contains("rzesz", ignoreCase = true) ||
+                it.code.contains("rzesz", ignoreCase = true)
+        })
+    }
+
+    @Test
+    fun `buildNearbyMachinesList zwraca wiecej niz 5 punktow posortowanych rosnaco po dystansie`() {
+        val nearby = buildNearbyMachinesList(sample)
+
+        assertTrue(nearby.size > 5)
+        assertTrue(nearby.size <= 30)
+        val distances = nearby.mapNotNull { it.distanceMeters }
+        assertTrue(distances.zipWithNext().all { (a, b) -> a <= b })
     }
 
     @Test

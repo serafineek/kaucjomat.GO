@@ -109,6 +109,7 @@ import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.ui.components.EmailAuthFormSection
 import com.kaucjomat.go.ui.components.GoogleBadgeIcon
 import com.kaucjomat.go.ui.components.signInWithGoogleCredential
+import com.kaucjomat.go.ui.components.validateRegistrationPasswords
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -209,9 +210,11 @@ fun StartupWelcomeScreen(
     var email by rememberSaveable { mutableStateOf("") }
     // Hasło trzymane wyłącznie w pamięci RAM (nigdy w savedInstanceState Bundle!)
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var acceptedLegal by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var authInfo by remember { mutableStateOf<String?>(null) }
 
     // Stany fizyki maskotki
     val mascotAlpha = remember { Animatable(if (instantMode) 1f else 0f) }
@@ -758,6 +761,8 @@ fun StartupWelcomeScreen(
                                 isRegisterMode = isRegisterMode,
                                 onModeChange = { register ->
                                     authError = null
+                                    authInfo = null
+                                    confirmPassword = ""
                                     isRegisterMode = register
                                 },
                                 displayName = displayName,
@@ -765,7 +770,15 @@ fun StartupWelcomeScreen(
                                 email = email,
                                 onEmailChange = { email = it },
                                 password = password,
-                                onPasswordChange = { password = it },
+                                onPasswordChange = {
+                                    password = it
+                                    if (authError != null) authError = null
+                                },
+                                confirmPassword = confirmPassword,
+                                onConfirmPasswordChange = {
+                                    confirmPassword = it
+                                    if (authError != null) authError = null
+                                },
                                 acceptedLegal = acceptedLegal,
                                 onAcceptedLegalChange = {
                                     acceptedLegal = it
@@ -775,18 +788,43 @@ fun StartupWelcomeScreen(
                                 },
                                 isSubmitting = isSubmitting,
                                 errorMessage = authError,
+                                infoMessage = authInfo,
+                                onResetPassword = {
+                                    if (isPreview) return@WelcomeEmailFormSection
+                                    isSubmitting = true
+                                    authError = null
+                                    authInfo = null
+                                    scope.launch {
+                                        val res = AppRepositories.authRepository.resetPassword(email)
+                                        isSubmitting = false
+                                        res.onSuccess {
+                                            authInfo = "Wysłaliśmy link do zresetowania hasła na adres ${email.trim()} - sprawdź skrzynkę (także Spam)."
+                                        }.onFailure { err ->
+                                            authError = err.message ?: "Nie udało się wysłać linku resetu hasła."
+                                        }
+                                    }
+                                },
                                 onBack = {
                                     authError = null
+                                    authInfo = null
                                     currentStage = WelcomeStage.CHOICE
                                 },
                                 onSubmit = {
                                     if (isPreview) return@WelcomeEmailFormSection
-                                    if (isRegisterMode && !acceptedLegal) {
-                                        authError = "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto."
-                                        return@WelcomeEmailFormSection
+                                    if (isRegisterMode) {
+                                        val pwdError = validateRegistrationPasswords(password, confirmPassword)
+                                        if (pwdError != null) {
+                                            authError = pwdError
+                                            return@WelcomeEmailFormSection
+                                        }
+                                        if (!acceptedLegal) {
+                                            authError = "Zaakceptuj Regulamin i Politykę prywatności, aby utworzyć konto."
+                                            return@WelcomeEmailFormSection
+                                        }
                                     }
                                     isSubmitting = true
                                     authError = null
+                                    authInfo = null
                                     scope.launch {
                                         val result = if (isRegisterMode) {
                                             AppRepositories.authRepository.signUp(email, password, displayName)
@@ -796,10 +834,11 @@ fun StartupWelcomeScreen(
                                         isSubmitting = false
                                         result.onSuccess { newSession ->
                                             password = ""
+                                            confirmPassword = ""
                                             if (newSession.isAuthenticated) {
                                                 onContinueToApp()
                                             } else {
-                                                authError = "Sprawdź skrzynkę e-mail i potwierdź rejestrację, a następnie zaloguj się."
+                                                authInfo = "Sprawdź skrzynkę e-mail (również Spam) i potwierdź rejestrację, a następnie zaloguj się."
                                             }
                                         }.onFailure { err ->
                                             authError = err.message ?: if (isRegisterMode) {
@@ -1741,10 +1780,14 @@ private fun WelcomeEmailFormSection(
     onEmailChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
+    confirmPassword: String,
+    onConfirmPasswordChange: (String) -> Unit,
     acceptedLegal: Boolean,
     onAcceptedLegalChange: (Boolean) -> Unit,
     isSubmitting: Boolean,
     errorMessage: String?,
+    infoMessage: String?,
+    onResetPassword: () -> Unit,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
 ) {
@@ -1792,10 +1835,14 @@ private fun WelcomeEmailFormSection(
                 onEmailChange = onEmailChange,
                 password = password,
                 onPasswordChange = onPasswordChange,
+                confirmPassword = confirmPassword,
+                onConfirmPasswordChange = onConfirmPasswordChange,
                 acceptedLegal = acceptedLegal,
                 onAcceptedLegalChange = onAcceptedLegalChange,
                 isSubmitting = isSubmitting,
                 errorMessage = errorMessage,
+                infoMessage = infoMessage,
+                onResetPassword = onResetPassword,
             )
 
             Button(

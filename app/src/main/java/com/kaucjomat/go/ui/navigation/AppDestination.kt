@@ -42,6 +42,7 @@ enum class TopLevelDestination(
  * Dodatkowe trasy ekranów podrzędnych w aplikacji.
  */
 object AppRoutes {
+    const val MAIN_TABS = "main_tabs"
     const val MACHINE_ID_ARG = "machineId"
     const val MACHINE_DETAILS = "machine/{$MACHINE_ID_ARG}"
     const val STORE_APPLICATION = "store/application"

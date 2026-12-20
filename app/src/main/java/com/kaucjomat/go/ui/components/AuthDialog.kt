@@ -15,12 +15,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.BuildConfig
@@ -54,6 +60,20 @@ import com.kaucjomat.go.data.repository.AppRepositories
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.ui.util.LegalLinks
 import kotlinx.coroutines.launch
+
+/**
+ * Waliduje hasło i pole „Powtórz hasło” podczas zakładania konta.
+ * Zwraca komunikat błędu po polsku lub `null`, gdy pola są poprawne.
+ */
+fun validateRegistrationPasswords(
+    password: String,
+    confirmPassword: String,
+): String? = when {
+    password.length < 6 -> "Hasło musi mieć co najmniej 6 znaków."
+    confirmPassword.isEmpty() -> "Powtórz hasło, aby wykluczyć literówkę."
+    password != confirmPassword -> "Hasła nie są takie same."
+    else -> null
+}
 
 /**
  * Wyświetla Snackbar informujący o wymaganym logowaniu z bezpośrednią akcją otwarcia okna logowania.
@@ -180,9 +200,10 @@ fun AuthDialog(
     var isRegisterMode by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var acceptedLegal by remember { mutableStateOf(false) }
-    var localConsentError by remember { mutableStateOf<String?>(null) }
+    var localValidationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -231,25 +252,34 @@ fun AuthDialog(
                     isRegisterMode = isRegisterMode,
                     onModeChange = {
                         isRegisterMode = it
-                        localConsentError = null
+                        confirmPassword = ""
+                        localValidationError = null
                     },
                     displayName = displayName,
                     onDisplayNameChange = { displayName = it },
                     email = email,
                     onEmailChange = { email = it },
                     password = password,
-                    onPasswordChange = { password = it },
+                    onPasswordChange = {
+                        password = it
+                        if (localValidationError != null) localValidationError = null
+                    },
+                    confirmPassword = confirmPassword,
+                    onConfirmPasswordChange = {
+                        confirmPassword = it
+                        if (localValidationError != null) localValidationError = null
+                    },
                     acceptedLegal = acceptedLegal,
                     onAcceptedLegalChange = {
                         acceptedLegal = it
-                        if (it) localConsentError = null
+                        if (it) localValidationError = null
                     },
                     isSubmitting = isSubmitting,
-                    errorMessage = localConsentError ?: errorMessage,
+                    errorMessage = localValidationError ?: errorMessage,
                     infoMessage = infoMessage,
                     onResetPassword = if (onResetPassword != null) {
                         {
-                            localConsentError = null
+                            localValidationError = null
                             onResetPassword(email)
                         }
                     } else null,
@@ -260,14 +290,19 @@ fun AuthDialog(
             Button(
                 onClick = {
                     if (isRegisterMode) {
-                        if (!acceptedLegal) {
-                            localConsentError = "Zaakceptuj Regulamin i Politykę prywatności, aby założyć konto."
+                        val pwdError = validateRegistrationPasswords(password, confirmPassword)
+                        if (pwdError != null) {
+                            localValidationError = pwdError
                             return@Button
                         }
-                        localConsentError = null
+                        if (!acceptedLegal) {
+                            localValidationError = "Zaakceptuj Regulamin i Politykę prywatności, aby założyć konto."
+                            return@Button
+                        }
+                        localValidationError = null
                         onSignUp(email, password, displayName)
                     } else {
-                        localConsentError = null
+                        localValidationError = null
                         onSignIn(email, password)
                     }
                 },
@@ -314,12 +349,21 @@ fun EmailAuthFormSection(
     isSubmitting: Boolean,
     errorMessage: String?,
     modifier: Modifier = Modifier,
+    confirmPassword: String = "",
+    onConfirmPasswordChange: ((String) -> Unit)? = null,
     infoMessage: String? = null,
     onResetPassword: (() -> Unit)? = null,
     acceptedLegal: Boolean = true,
     onAcceptedLegalChange: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    var passwordVisible by remember { mutableStateOf(false) }
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
+    val showConfirmMismatch = isRegisterMode &&
+        onConfirmPasswordChange != null &&
+        confirmPassword.isNotEmpty() &&
+        confirmPassword != password
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -373,11 +417,69 @@ fun EmailAuthFormSection(
             enabled = !isSubmitting,
             singleLine = true,
             label = { Text("Hasło (min. 6 znaków)") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton(
+                    onClick = { passwordVisible = !passwordVisible },
+                    enabled = !isSubmitting,
+                ) {
+                    Icon(
+                        imageVector = if (passwordVisible) {
+                            Icons.Outlined.VisibilityOff
+                        } else {
+                            Icons.Outlined.Visibility
+                        },
+                        contentDescription = if (passwordVisible) "Ukryj hasło" else "Pokaż hasło",
+                    )
+                }
+            },
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (isRegisterMode && onConfirmPasswordChange != null) {
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = onConfirmPasswordChange,
+                enabled = !isSubmitting,
+                singleLine = true,
+                isError = showConfirmMismatch,
+                label = { Text("Powtórz hasło") },
+                supportingText = if (showConfirmMismatch) {
+                    { Text("Hasła nie są takie same") }
+                } else {
+                    null
+                },
+                visualTransformation = if (confirmPasswordVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { confirmPasswordVisible = !confirmPasswordVisible },
+                        enabled = !isSubmitting,
+                    ) {
+                        Icon(
+                            imageVector = if (confirmPasswordVisible) {
+                                Icons.Outlined.VisibilityOff
+                            } else {
+                                Icons.Outlined.Visibility
+                            },
+                            contentDescription = if (confirmPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         if (!isRegisterMode && onResetPassword != null) {
             Text(

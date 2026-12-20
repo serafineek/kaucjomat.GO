@@ -46,6 +46,7 @@ import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -88,7 +89,10 @@ fun MapLibreMapView(
     hasGpsFix: Boolean,
     recenterTrigger: Int,
     modifier: Modifier = Modifier,
+    initialCameraLocation: UserLocation = centerLocation,
     initialZoom: Double = DEFAULT_MAPLIBRE_ZOOM,
+    allowInitialAutoCenterOnGps: Boolean = true,
+    onInitialAutoCenterConsumed: () -> Unit = {},
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     machines: List<Machine> = emptyList(),
     selectedMachineId: Long? = null,
@@ -98,15 +102,20 @@ fun MapLibreMapView(
     searchFocusTrigger: Int = 0,
     onMachineSelected: (Long) -> Unit = {},
     onMapMovedByUser: (UserLocation) -> Unit = {},
+    onCameraIdle: (UserLocation, Double) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnMachineSelected by rememberUpdatedState(onMachineSelected)
     val currentOnMapMovedByUser by rememberUpdatedState(onMapMovedByUser)
+    val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
+    val currentOnInitialAutoCenterConsumed by rememberUpdatedState(onInitialAutoCenterConsumed)
 
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
-        MapView(context).apply {
+        // TextureView zapewnia płynne przesuwanie mapy w animacjach przejść i HorizontalPager bez artefaktów SurfaceView
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(true)
+        MapView(context, options).apply {
             onCreate(null)
         }
     }
@@ -114,7 +123,10 @@ fun MapLibreMapView(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var isDisposed by remember { mutableStateOf(false) }
-    var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
+    var hasAutoCenteredOnGps by remember { mutableStateOf(!allowInitialAutoCenterOnGps) }
+    var lastHandledRecenterTrigger by remember { mutableIntStateOf(recenterTrigger) }
+    var lastHandledRouteFocusTrigger by remember { mutableIntStateOf(routeFocusTrigger) }
+    var lastHandledSearchFocusTrigger by remember { mutableIntStateOf(searchFocusTrigger) }
     var isUserGestureMove by remember { mutableStateOf(false) }
     val machinePinPhotos = remember { mutableStateMapOf<Long, Bitmap>() }
     val fallbackBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
@@ -127,7 +139,7 @@ fun MapLibreMapView(
             if (isDisposed) return@getMapAsync
             mapLibreMap = map
             map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(centerLocation.latitude, centerLocation.longitude))
+                .target(LatLng(initialCameraLocation.latitude, initialCameraLocation.longitude))
                 .zoom(initialZoom)
                 .build()
             map.addOnCameraMoveStartedListener { reason ->
@@ -137,9 +149,13 @@ fun MapLibreMapView(
             }
             map.addOnCameraIdleListener {
                 val target = map.cameraPosition.target
-                if (isUserGestureMove && target != null) {
-                    isUserGestureMove = false
-                    currentOnMapMovedByUser(UserLocation(target.latitude, target.longitude))
+                if (target != null) {
+                    val loc = UserLocation(target.latitude, target.longitude)
+                    currentOnCameraIdle(loc, map.cameraPosition.zoom)
+                    if (isUserGestureMove) {
+                        isUserGestureMove = false
+                        currentOnMapMovedByUser(loc)
+                    }
                 }
             }
             map.addOnMapClickListener { latLng ->
@@ -196,15 +212,17 @@ fun MapLibreMapView(
         )
     }
 
-    // Natychmiastowe centrowanie mapy przy pierwszym odczycie GPS oraz przy każdym kliknięciu przycisku GPS
-    LaunchedEffect(mapLibreMap, hasGpsFix, recenterTrigger, centerLocation) {
+    // Natychmiastowe centrowanie mapy przy pierwszym odczycie GPS (jeśli nie przywracamy stanu) oraz przy kliknięciu GPS
+    LaunchedEffect(mapLibreMap, hasGpsFix, recenterTrigger, centerLocation, allowInitialAutoCenterOnGps) {
         val map = mapLibreMap ?: return@LaunchedEffect
-        val shouldCenterInitial = hasGpsFix && !hasAutoCenteredOnGps
-        val shouldCenterManual = recenterTrigger > 0
+        val shouldCenterInitial = allowInitialAutoCenterOnGps && hasGpsFix && !hasAutoCenteredOnGps
+        val shouldCenterManual = recenterTrigger != lastHandledRecenterTrigger
         if (shouldCenterInitial || shouldCenterManual) {
             if (shouldCenterInitial) {
                 hasAutoCenteredOnGps = true
+                currentOnInitialAutoCenterConsumed()
             }
+            lastHandledRecenterTrigger = recenterTrigger
             val targetPosition = CameraPosition.Builder()
                 .target(LatLng(centerLocation.latitude, centerLocation.longitude))
                 .zoom(DEFAULT_MAPLIBRE_ZOOM)
@@ -298,7 +316,8 @@ fun MapLibreMapView(
 
     LaunchedEffect(mapLibreMap, routeFocusTrigger, routePoints) {
         val map = mapLibreMap ?: return@LaunchedEffect
-        if (routeFocusTrigger > 0 && routePoints.size >= 2) {
+        if (routeFocusTrigger != lastHandledRouteFocusTrigger && routePoints.size >= 2) {
+            lastHandledRouteFocusTrigger = routeFocusTrigger
             val boundsBuilder = LatLngBounds.Builder()
             routePoints.forEach { pt -> boundsBuilder.include(LatLng(pt.latitude, pt.longitude)) }
             val paddingPx = (64f * context.resources.displayMetrics.density).toInt()
@@ -310,7 +329,8 @@ fun MapLibreMapView(
 
     LaunchedEffect(mapLibreMap, searchFocusTrigger, searchFocusPoints) {
         val map = mapLibreMap ?: return@LaunchedEffect
-        if (searchFocusTrigger <= 0 || searchFocusPoints.isEmpty()) return@LaunchedEffect
+        if (searchFocusTrigger == lastHandledSearchFocusTrigger || searchFocusPoints.isEmpty()) return@LaunchedEffect
+        lastHandledSearchFocusTrigger = searchFocusTrigger
         val distinctPts = searchFocusPoints.distinctBy { "${it.latitude}|${it.longitude}" }
         runCatching {
             if (distinctPts.size == 1) {

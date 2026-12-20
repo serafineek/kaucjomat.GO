@@ -59,4 +59,70 @@ class OsrmRouteParserTest {
         assertTrue(fallback.durationMinutes >= 1)
         assertTrue(fallback.isFallbackLine)
     }
+
+    @Test
+    fun buildEndpointCandidatesUsesSeparateFootAndCarRoutingServers() {
+        val machine = SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION).first()
+
+        val walkCandidates = OsrmRouteRepository.buildEndpointCandidates(
+            origin = DEFAULT_USER_LOCATION,
+            destination = machine,
+            mode = TravelMode.WALK,
+        )
+        val driveCandidates = OsrmRouteRepository.buildEndpointCandidates(
+            origin = DEFAULT_USER_LOCATION,
+            destination = machine,
+            mode = TravelMode.DRIVE,
+        )
+
+        assertTrue(walkCandidates.first().url.contains("routing.openstreetmap.de/routed-foot/route/v1/foot/"))
+        assertFalse(walkCandidates.first().isCarOnlyFallback)
+        assertTrue(driveCandidates.first().url.contains("routing.openstreetmap.de/routed-car/route/v1/driving/"))
+        assertFalse(driveCandidates.first().isCarOnlyFallback)
+        assertTrue(walkCandidates.last().isCarOnlyFallback)
+    }
+
+    @Test
+    fun parseOsrmRouteJsonCorrectsCarSpeedDurationWhenInWalkMode() {
+        val machine = SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION).first()
+        // Symulacja odpowiedzi z car-only OSRM: 2622 m w 291 s (~5 min jazdy autem)
+        val carLikeJson = """
+            {
+              "code": "Ok",
+              "routes": [
+                {
+                  "distance": 2622.5,
+                  "duration": 291.7,
+                  "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [21.0122, 52.2297],
+                      [21.0222, 52.2397]
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val walkRoute = OsrmRouteRepository.parseOsrmRouteJson(carLikeJson, machine, TravelMode.WALK)
+        val driveRoute = OsrmRouteRepository.parseOsrmRouteJson(carLikeJson, machine, TravelMode.DRIVE)
+
+        assertNotNull(walkRoute)
+        assertNotNull(driveRoute)
+        assertEquals(5, driveRoute!!.durationMinutes)
+        assertEquals(34, walkRoute!!.durationMinutes)
+        assertTrue(walkRoute.durationMinutes > driveRoute.durationMinutes * 4)
+    }
+
+    @Test
+    fun buildFallbackRouteReturnsLongerDurationForWalkThanDrive() {
+        val farMachine = SampleMachines.withDistancesFrom(DEFAULT_USER_LOCATION)
+            .maxBy { it.distanceMeters ?: 0 }
+
+        val walk = OsrmRouteRepository.buildFallbackRoute(DEFAULT_USER_LOCATION, farMachine, TravelMode.WALK)
+        val drive = OsrmRouteRepository.buildFallbackRoute(DEFAULT_USER_LOCATION, farMachine, TravelMode.DRIVE)
+
+        assertTrue(walk.durationMinutes > drive.durationMinutes)
+    }
 }

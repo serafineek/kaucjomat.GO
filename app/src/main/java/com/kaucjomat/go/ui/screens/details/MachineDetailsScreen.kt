@@ -90,9 +90,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kaucjomat.go.data.local.AppCompliancePrefs
 import com.kaucjomat.go.data.local.SampleMachines
+import com.kaucjomat.go.data.remote.MachineTrafficRepository
 import com.kaucjomat.go.data.remote.ResolvedMachinePhoto
 import com.kaucjomat.go.data.remote.SupabaseClientProvider
 import com.kaucjomat.go.data.repository.AppRepositories
+import com.kaucjomat.go.domain.model.CommunityTrafficSnapshot
 import com.kaucjomat.go.domain.model.HourlyBucket
 import com.kaucjomat.go.domain.model.Machine
 import com.kaucjomat.go.domain.model.MachineReview
@@ -102,12 +104,14 @@ import com.kaucjomat.go.domain.model.StoreMachineStats
 import com.kaucjomat.go.domain.model.UserRole
 import com.kaucjomat.go.domain.model.UserSession
 import com.kaucjomat.go.domain.repository.UgcTargetType
+import com.kaucjomat.go.domain.usecase.MachineTrafficEstimator
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.components.AddReviewDialog
 import com.kaucjomat.go.ui.components.AdminMachineFormDialog
 import com.kaucjomat.go.ui.components.ConnectedAuthDialog
 import com.kaucjomat.go.ui.components.EmptyMachineConfirmationDialog
 import com.kaucjomat.go.ui.components.MachinePhotoDialog
+import com.kaucjomat.go.ui.components.MachineTrafficCard
 import com.kaucjomat.go.ui.components.ReportContentDialog
 import com.kaucjomat.go.ui.components.ReportMachineDialog
 import com.kaucjomat.go.ui.components.ReturnPackagesDialog
@@ -182,11 +186,27 @@ fun MachineDetailsScreen(
     var isLoadingAdminStats by remember { mutableStateOf(false) }
     var adminStatsError by remember { mutableStateOf<String?>(null) }
     var adminStatsRefreshTick by remember { mutableIntStateOf(0) }
+    var communityTraffic by remember(machine.id) { mutableStateOf<CommunityTrafficSnapshot?>(null) }
+    var trafficRefreshTick by remember { mutableIntStateOf(0) }
 
     val isAdmin = session.isAuthenticated && session.role == UserRole.ADMIN
     val resolvedPhoto = rememberResolvedMachinePhoto(displayedMachine)
     val averageRating = remember(visibleReviews, displayedMachine.ratingAvg) {
         if (visibleReviews.isNotEmpty()) visibleReviews.map { it.rating }.average() else displayedMachine.ratingAvg
+    }
+    val trafficSummary = remember(displayedMachine, communityTraffic) {
+        MachineTrafficEstimator.estimate(
+            machine = displayedMachine,
+            communitySnapshot = communityTraffic,
+        )
+    }
+
+    LaunchedEffect(displayedMachine.id, trafficRefreshTick, isPreview) {
+        if (isPreview) return@LaunchedEffect
+        communityTraffic = MachineTrafficRepository.loadPublicTraffic(
+            machineId = displayedMachine.id,
+            forceRefresh = trafficRefreshTick > 0,
+        )
     }
 
     LaunchedEffect(displayedMachine.id, isAdmin, adminStatsRefreshTick, isPreview) {
@@ -351,6 +371,8 @@ fun MachineDetailsScreen(
 
             DetailsFillLevelCard(machine = displayedMachine)
 
+            MachineTrafficCard(summary = trafficSummary)
+
             if (isAdmin) {
                 AdminMachineManagementCard(
                     machine = displayedMachine,
@@ -449,6 +471,8 @@ fun MachineDetailsScreen(
                         )
                         displayedMachine = updated
                         onMachineUpdated(updated)
+                        MachineTrafficRepository.invalidateMachine(machine.id)
+                        trafficRefreshTick++
                         if (isAdmin) adminStatsRefreshTick++
                         snackbarHostState.showSnackbar(
                             "Zapisano +$itemsCount szt. • szacowane zapełnienie: $updatedPct%",
@@ -485,6 +509,8 @@ fun MachineDetailsScreen(
                         }
                         displayedMachine = updated
                         onMachineUpdated(updated)
+                        MachineTrafficRepository.invalidateMachine(machine.id)
+                        trafficRefreshTick++
                         if (isAdmin) adminStatsRefreshTick++
                         val msg = if (type == ReportType.FULL) {
                             "Zgłoszono przepełnienie automatu (100%)"

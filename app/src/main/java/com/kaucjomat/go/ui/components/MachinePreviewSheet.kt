@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.kaucjomat.go.data.local.SampleMachines
 import com.kaucjomat.go.domain.model.Machine
+import com.kaucjomat.go.domain.usecase.MachineTrafficEstimator
 import com.kaucjomat.go.location.DEFAULT_USER_LOCATION
 import com.kaucjomat.go.ui.theme.KaucjomatGoTheme
 import com.kaucjomat.go.ui.theme.OnWarningAmberContainer
@@ -67,6 +69,9 @@ fun MachinePreviewSheet(
     onNavigateClick: (Machine) -> Unit = {},
 ) {
     val statusStyle = machineStatusStyle(machine.status)
+    val trafficSummary = remember(machine.id, machine.storeName, machine.fillPct, machine.status) {
+        MachineTrafficEstimator.estimate(machine)
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -266,13 +271,23 @@ fun MachinePreviewSheet(
                 strokeCap = StrokeCap.Round,
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = machine.lastEstimatedLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = machine.lastEstimatedLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                MachineTrafficBadge(summary = trafficSummary)
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 

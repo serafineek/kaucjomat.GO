@@ -1,8 +1,6 @@
 package com.kaucjomat.go.data.remote
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import com.kaucjomat.go.BuildConfig
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +14,6 @@ import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 /**
  * Wynik próby pobrania zdjęcia z rozróżnieniem na trwały brak zdjęcia vs błąd przejściowy/limit,
@@ -37,12 +34,9 @@ sealed interface PlacePhotoResolveResult {
 internal const val DEFAULT_MAPILLARY_ATTRIBUTION = "Widok okolicy • Mapillary (CC BY-SA)"
 
 /**
- * Bezpieczna warstwa pobierania zdjęć lokalizacji:
- * 1. Preferowany tryb produkcyjny: wywołanie Supabase Edge Function `resolve-place-photo`
- *    (klucz `GOOGLE_PLACES_API_KEY` pozostaje wyłącznie po stronie serwera - nigdy nie trafia do APK ani do bazy).
- * 2. Awaryjny tryb bezpośredni: przekazuje klucz WYŁĄCZNIE w nagłówkach HTTP (`X-Goog-Api-Key`,
- *    `X-Android-Package`, `X-Android-Cert`), nigdy nie zapisuje `?key=` w URL ani w bazie,
- *    waliduje format nazwy zasobu i ogranicza rozmiar pobieranego obrazu (maks. 5 MB).
+ * Bezpieczna warstwa pobierania zdjęć lokalizacji wyłącznie przez Supabase Edge Function
+ * `resolve-place-photo` (Mapillary CC BY-SA 4.0) z limitem rozmiaru odpowiedzi,
+ * cache lokalnym oraz lokalnym bezpiecznikiem (quota + circuit breaker).
  */
 object GooglePlacePhotoResolver {
 
@@ -54,7 +48,7 @@ object GooglePlacePhotoResolver {
     internal const val MAPILLARY_MEMORY_TTL_MS = 2L * 60L * 60L * 1000L
     internal const val LOCKOUT_TTL_MS = 10L * 60L * 1000L
 
-    private const val MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
+    private const val MAX_EDGE_RESPONSE_BYTES = 256 * 1024 // 256 KB limit (ochrona przed OOM)
     private const val PREFS_NAME = "mapillary_photo_guard_v2"
     private const val KEY_DAY_START = "day_window_start"
     private const val KEY_DAY_COUNT = "day_request_count"
@@ -90,9 +84,6 @@ object GooglePlacePhotoResolver {
     private var appContext: Context? = null
 
     @Volatile
-    private var cachedCertSha1: String? = null
-
-    @Volatile
     private var memDayStartMs = 0L
 
     @Volatile
@@ -112,7 +103,6 @@ object GooglePlacePhotoResolver {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        cachedCertSha1 = computeAppSigningCertSha1(context.applicationContext)
     }
 
     suspend fun resolvePhoto(
@@ -224,7 +214,9 @@ object GooglePlacePhotoResolver {
                     if (code !in 200..299) {
                         return@runCatching PlacePhotoResolveResult.TransientError
                     }
-                    val raw = connection.inputStream.bufferedReader().use { it.readText() }
+                    val raw = readBoundedBytes(connection.inputStream, MAX_EDGE_RESPONSE_BYTES)
+                        ?.toString(Charsets.UTF_8)
+                        ?: return@runCatching PlacePhotoResolveResult.TransientError
                     val obj = Json.parseToJsonElement(raw).jsonObject
                     val status = obj["status"]?.jsonPrimitive?.content.orEmpty()
                     val photoUrl = obj["photo_url"]?.jsonPrimitive?.content?.trim().orEmpty()
@@ -253,103 +245,6 @@ object GooglePlacePhotoResolver {
         }
     }
 
-    private suspend fun resolveDirectPlaceResource(
-        queryText: String,
-        latitude: Double,
-        longitude: Double,
-        apiKey: String,
-    ): PlacePhotoResolveResult = withContext(Dispatchers.IO) {
-        runCatching {
-            val requestBody = buildJsonObject {
-                put("textQuery", queryText)
-                put("maxResultCount", 1)
-                put(
-                    "locationBias",
-                    buildJsonObject {
-                        put(
-                            "circle",
-                            buildJsonObject {
-                                put(
-                                    "center",
-                                    buildJsonObject {
-                                        put("latitude", latitude)
-                                        put("longitude", longitude)
-                                    },
-                                )
-                                put("radius", 300.0)
-                            },
-                        )
-                    },
-                )
-            }.toString()
-
-            val connection = (URL("https://places.googleapis.com/v1/places:searchText").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("X-Goog-Api-Key", apiKey)
-                setRequestProperty("X-Goog-FieldMask", "places.photos.name")
-                applyAndroidRestrictionHeaders(this)
-            }
-
-            try {
-                connection.outputStream.use { it.write(requestBody.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                when {
-                    code == 403 || code == 429 -> PlacePhotoResolveResult.QuotaOrCircuitBlocked
-                    code !in 200..299 -> PlacePhotoResolveResult.TransientError
-                    else -> {
-                        val responseBody = connection.inputStream.bufferedReader().use { it.readText() }
-                        val resourceName = extractPhotoResourceName(responseBody)
-                        if (resourceName != null) {
-                            PlacePhotoResolveResult.ResourceName(resourceName)
-                        } else {
-                            PlacePhotoResolveResult.ConfirmedNotFound
-                        }
-                    }
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrElse { PlacePhotoResolveResult.TransientError }
-    }
-
-    internal suspend fun downloadPhotoBytesForResource(resourceName: String): ByteArray? {
-        if (!PHOTO_RESOURCE_REGEX.matches(resourceName)) return null
-        val apiKey = BuildConfig.GOOGLE_PLACES_API_KEY.trim()
-        if (apiKey.isBlank()) return null
-        if (isCircuitBreakerOpen()) return null
-
-        val mediaUrl = "https://places.googleapis.com/v1/$resourceName/media?maxWidthPx=640"
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val connection = (URL(mediaUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 6_000
-                    readTimeout = 6_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("X-Goog-Api-Key", apiKey)
-                    applyAndroidRestrictionHeaders(this)
-                }
-                try {
-                    val code = connection.responseCode
-                    when {
-                        code == 403 || code == 429 -> {
-                            tripQuotaCircuitBreaker()
-                            null
-                        }
-                        code !in 200..299 -> null
-                        else -> readBoundedBytes(connection.inputStream, MAX_DOWNLOAD_BYTES)
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-        }
-    }
-
     private fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray? = stream.use { input ->
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8 * 1024)
@@ -362,37 +257,6 @@ object GooglePlacePhotoResolver {
             out.write(buf, 0, read)
         }
         out.toByteArray().takeIf { it.isNotEmpty() }
-    }
-
-    private fun applyAndroidRestrictionHeaders(connection: HttpURLConnection) {
-        val pkg = appContext?.packageName
-        if (!pkg.isNullOrBlank()) {
-            connection.setRequestProperty("X-Android-Package", pkg)
-        }
-        val sha1 = cachedCertSha1
-        if (!sha1.isNullOrBlank()) {
-            connection.setRequestProperty("X-Android-Cert", sha1)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun computeAppSigningCertSha1(context: Context): String? = runCatching {
-        val pm = context.packageManager
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                .signingInfo?.apkContentsSigners
-        } else {
-            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
-        }
-        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
-        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
-        digest.joinToString("") { "%02X".format(it) }
-    }.getOrNull()
-
-    private fun isCircuitBreakerOpen(nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(quotaLock) {
-        val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lockedUntil = prefs?.getLong(KEY_LOCKED_UNTIL, memLockedUntilMs) ?: memLockedUntilMs
-        nowMs < lockedUntil
     }
 
     internal fun tryAcquireQuotaSlot(nowMs: Long = System.currentTimeMillis()): Boolean = synchronized(quotaLock) {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -176,6 +178,7 @@ fun MapScreen(
     }
     var isMapSurfaceReady by remember { mutableStateOf(isPreview) }
     var routeJob by remember { mutableStateOf<Job?>(null) }
+    var routeRequestSeq by remember { mutableIntStateOf(0) }
     var photoPreviewMachine by remember { mutableStateOf<Machine?>(null) }
     var showProposeDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
@@ -193,29 +196,41 @@ fun MapScreen(
         if (isPreview) {
             onDispose {}
         } else {
+            val mainHandler = Handler(Looper.getMainLooper())
+            var disposed = false
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    val wasOffline = isOffline
-                    isOffline = false
-                    if (wasOffline) {
-                        AppRepositories.machineRepository.invalidateCache()
-                        machinesRefreshTick++
+                    mainHandler.post {
+                        if (disposed) return@post
+                        val wasOffline = isOffline
+                        isOffline = false
+                        if (wasOffline) {
+                            AppRepositories.machineRepository.invalidateCache()
+                            machinesRefreshTick++
+                        }
                     }
                 }
 
                 override fun onLost(network: Network) {
-                    isOffline = !hasActiveInternetConnection(context)
+                    val nowOffline = !hasActiveInternetConnection(context)
+                    mainHandler.post {
+                        if (disposed) return@post
+                        isOffline = nowOffline
+                    }
                 }
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                     val connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                         caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    val wasOffline = isOffline
-                    isOffline = !connected
-                    if (wasOffline && connected) {
-                        AppRepositories.machineRepository.invalidateCache()
-                        machinesRefreshTick++
+                    mainHandler.post {
+                        if (disposed) return@post
+                        val wasOffline = isOffline
+                        isOffline = !connected
+                        if (wasOffline && connected) {
+                            AppRepositories.machineRepository.invalidateCache()
+                            machinesRefreshTick++
+                        }
                     }
                 }
             }
@@ -224,6 +239,7 @@ fun MapScreen(
                 cm != null
             }.getOrDefault(false)
             onDispose {
+                disposed = true
                 if (registered) {
                     runCatching { cm?.unregisterNetworkCallback(callback) }
                 }
@@ -274,12 +290,21 @@ fun MapScreen(
         if (isPreview) null else SupabaseMachinePhotoRepository(context)
     }
 
+    BackHandler(enabled = isActiveTab && (state.activeRoute != null || state.isRouteLoading)) {
+        routeRequestSeq++
+        routeJob?.cancel()
+        state.isRouteLoading = false
+        state.pendingRouteTargetName = null
+        state.activeRoute = null
+    }
+
     BackHandler(enabled = isActiveTab && state.selectedMachineId != null && state.activeRoute == null) {
         state.selectedMachineId = null
     }
 
     DisposableEffect(locationTracker) {
         onDispose {
+            routeRequestSeq++
             locationTracker?.cancel()
             routeJob?.cancel()
             state.isRouteLoading = false
@@ -288,6 +313,7 @@ fun MapScreen(
     }
 
     fun startRouteGuidance(target: Machine, mode: TravelMode = state.travelMode) {
+        val requestId = ++routeRequestSeq
         state.travelMode = mode
         state.selectedMachineId = target.id
         state.userSelectedManually = true
@@ -301,11 +327,15 @@ fun MapScreen(
                     destination = target,
                     mode = mode,
                 )
-                state.activeRoute = route
-                routeFocusTrigger++
+                if (requestId == routeRequestSeq) {
+                    state.activeRoute = route
+                    routeFocusTrigger++
+                }
             } finally {
-                state.isRouteLoading = false
-                state.pendingRouteTargetName = null
+                if (requestId == routeRequestSeq) {
+                    state.isRouteLoading = false
+                    state.pendingRouteTargetName = null
+                }
             }
         }
     }

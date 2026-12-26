@@ -21,11 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * wyświetla natywne okno aktualizacji, pobiera paczkę w tle i udostępnia przycisk instalacji.
  * Na emulatorach / instalacjach spoza Google Play błędy są bezpiecznie wyciszane.
  */
-class InAppUpdateController(activity: ComponentActivity) {
+class InAppUpdateController(private val activity: ComponentActivity) {
 
     private val appUpdateManager: AppUpdateManager = AppUpdateManagerFactory.create(activity.applicationContext)
     private var hasCheckedThisLaunch = false
     private var isListenerRegistered = false
+    private var isReleased = false
 
     private val _isUpdateReadyToInstall = MutableStateFlow(false)
     val isUpdateReadyToInstall: StateFlow<Boolean> = _isUpdateReadyToInstall.asStateFlow()
@@ -57,8 +58,10 @@ class InAppUpdateController(activity: ComponentActivity) {
     }
 
     fun onResume() {
+        if (isReleased || activity.isFinishing || activity.isDestroyed) return
         runCatching {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+                if (isReleased || activity.isFinishing || activity.isDestroyed) return@addOnSuccessListener
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     _isUpdateReadyToInstall.value = true
                 }
@@ -78,6 +81,7 @@ class InAppUpdateController(activity: ComponentActivity) {
     }
 
     fun release() {
+        isReleased = true
         if (isListenerRegistered) {
             runCatching { appUpdateManager.unregisterListener(installStateListener) }
             isListenerRegistered = false
@@ -85,11 +89,12 @@ class InAppUpdateController(activity: ComponentActivity) {
     }
 
     private fun checkForUpdateOnce() {
-        if (hasCheckedThisLaunch) return
+        if (hasCheckedThisLaunch || isReleased) return
         hasCheckedThisLaunch = true
 
         runCatching {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+                if (isReleased || activity.isFinishing || activity.isDestroyed) return@addOnSuccessListener
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     _isUpdateReadyToInstall.value = true
                     return@addOnSuccessListener

@@ -1,0 +1,950 @@
+% !TeX encoding = UTF-8
+% !TeX spellcheck = pl_PL
+% Dokumentacja techniczna i inżynierska aplikacji Kaucjomat.GO
+% Kompilacja: pdflatex (Overleaf / TeX Live / MiKTeX)
+% Wskazówka dla Overleaf: wgraj ten plik oraz 5 zrzutów z folderu docs/screenshots/
+% (do katalogu głównego projektu lub do podkatalogu screenshots/).
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=2.2cm, headheight=14pt]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, shapes.multipart, arrows.meta, positioning, fit, backgrounds, calc}
+
+% Kolorystyka spójna z motywem aplikacji (Eko Szmaragd - Material Design 3)
+\definecolor{ecoPrimary}{HTML}{1B6B3A}
+\definecolor{ecoDark}{HTML}{0F4C28}
+\definecolor{ecoLight}{HTML}{E8F5EC}
+\definecolor{ecoAccent}{HTML}{2E9E5B}
+\definecolor{slateText}{HTML}{1E293B}
+\definecolor{mutedGray}{HTML}{64748B}
+\definecolor{borderGray}{HTML}{CBD5E1}
+\definecolor{softBg}{HTML}{F8FAFC}
+\definecolor{warnAmber}{HTML}{D97706}
+\definecolor{dangerRed}{HTML}{DC2626}
+\definecolor{infoBlue}{HTML}{1D4ED8}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=ecoDark,
+    urlcolor=ecoPrimary,
+    citecolor=ecoDark,
+    pdftitle={Dokumentacja projektu Kaucjomat.GO},
+    pdfauthor={Zespół Kaucjomat.GO}
+]{hyperref}
+
+% Automatyczne wyszukiwanie zrzutów ekranu zarówno w repozytorium, jak i po wgraniu płasko do Overleaf
+\graphicspath{{../screenshots/}{screenshots/}{./}}
+
+% Styl nagłówków i stopek
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{mutedGray}{Kaucjomat.GO - Dokumentacja techniczna}}
+\fancyhead[R]{\small\textcolor{mutedGray}{Wersja 1.0.2 (Android API 26-36)}}
+\fancyfoot[C]{\small\textcolor{mutedGray}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{borderGray}\leaders\hrule height \headrulewidth\hfill}}
+
+% Styl tytułów sekcji
+\titleformat{\section}
+  {\Large\bfseries\color{ecoDark}}
+  {\thesection.}{0.6em}{}
+  [\vspace{-0.3em}\textcolor{ecoAccent}{\rule{\textwidth}{0.9pt}}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{ecoPrimary}}
+  {\thesubsection}{0.6em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{slateText}}
+  {\thesubsubsection}{0.5em}{}
+
+\captionsetup{
+    font=small,
+    labelfont={bf, color=ecoDark},
+    justification=centering
+}
+
+\setlist[itemize]{leftmargin=1.5em, itemsep=3pt, topsep=4pt}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=3pt, topsep=4pt}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+% Pomocnicze kolumny tabel
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% ============================================================================
+% STRONA TYTUŁOWA
+% ============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{1.2cm}
+    {\color{ecoPrimary}\rule{\textwidth}{2.5pt}}
+    \vspace{0.6cm}
+
+    {\small\textsc{\textcolor{mutedGray}{DOKUMENTACJA PROJEKTOWA I TECHNICZNA APLIKACJI MOBILNEJ}}}
+    \vspace{0.8cm}
+
+    {\fontsize{32}{38}\selectfont\bfseries\color{ecoDark} Kaucjomat.GO}
+    \vspace{0.5cm}
+
+    {\Large\color{slateText} Społecznościowa aplikacja Android wspierająca polski system kaucyjny - wyszukiwanie kaucjomatów, szacowanie zapełnienia i oblężenia, nawigacja oraz panel dla sklepów}
+    \vspace{0.8cm}
+
+    {\color{ecoAccent}\rule{0.45\textwidth}{1.5pt}}
+    \vspace{1.2cm}
+
+    \begin{tikzpicture}
+        \node[
+            rounded corners=10pt,
+            fill=ecoLight,
+            draw=ecoAccent,
+            line width=1pt,
+            inner sep=16pt,
+            text width=0.84\textwidth,
+            align=left
+        ] {
+            \begin{tabular}{@{}L{4.4cm} L{9.0cm}@{}}
+                \textbf{Nazwa aplikacji:} & Kaucjomat.GO (\texttt{com.kaucjomat.go}) \\
+                \textbf{Wersja wydania:} & \texttt{1.0.2} (\texttt{versionCode = 3}) \\
+                \textbf{Platforma docelowa:} & Android 8.0 - Android 16 (API 26-36, 16 KB page size) \\
+                \textbf{Stos technologiczny:} & Kotlin 2.0, Jetpack Compose (M3), MapLibre, OSRM, Supabase (PostgreSQL + PostGIS), Firebase FCM \\
+                \textbf{Model prywatności:} & Zgodność z RODO i DSA, brak reklam, brak śledzenia GPS w tle, anonimowe agregaty aktywności \\
+                \textbf{Repozytorium kodu:} & \url{https://github.com/serafineek/kaucjomat.GO} \\
+                \textbf{Data opracowania:} & 26 grudnia 2026 r. \\
+            \end{tabular}
+        };
+    \end{tikzpicture}
+
+    \vfill
+
+    \begin{minipage}{0.9\textwidth}
+        \centering
+        \small\textcolor{mutedGray}{
+            Niniejszy dokument opisuje genezę i problem społeczny rozwiązywany przez projekt Kaucjomat.GO,
+            specyfikację wymagań funkcjonalnych i niefunkcjonalnych, architekturę oprogramowania
+            (diagram przypadków użycia, diagram klas, schemat bazy danych ERD), harmonogram prac w postaci
+            diagramu Gantta spójnego z historią repozytorium Git oraz przegląd kluczowych ekranów aplikacji.
+        }
+    \end{minipage}
+    \vspace{0.8cm}
+
+    {\color{ecoPrimary}\rule{\textwidth}{2.5pt}}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+% 1. OPIS APLIKACJI I PROBLEM SPOŁECZNY
+% ============================================================================
+\section{Charakterystyka projektu i rozwiązywany problem społeczny}
+
+\subsection{Czym jest Kaucjomat.GO?}
+\textbf{Kaucjomat.GO} to natywna aplikacja mobilna na system Android napisana w języku Kotlin z wykorzystaniem deklaratywnego interfejsu Jetpack Compose (Material Design 3) oraz backendu chmurowego Supabase (PostgreSQL z rozszerzeniem przestrzennym PostGIS, Row Level Security, Realtime oraz Edge Functions). Aplikacja łączy ogólnopolską mapę kaucjomatów (ponad 18\,600 punktów w bazie) z mechanizmami społecznościowego raportowania stanu automatów, wyznaczania tras pieszych i samochodowych (OSRM), szacowania godzinowego oblężenia punktu bez śledzenia użytkowników oraz dedykowanym panelem zarządczym dla sklepów i administratorów.
+
+Aplikacja została zaprojektowana z myślą o czterech grupach odbiorców:
+\begin{itemize}
+    \item \textbf{Gość (użytkownik niezalogowany)} - może przeglądać mapę całej Polski, filtrować sprawne i niepełne kaucjomaty, sprawdzać orientacyjne zapełnienie i wykres oblężenia (7:00-21:00), zarządzać lokalnymi ulubionymi punktami oraz wyznaczać trasę pieszą lub samochodową.
+    \item \textbf{Użytkownik zalogowany (konto Google lub e-mail)} - dodatkowo rejestruje liczbę oddanych opakowań (aktualizując wspólny wskaźnik zapełnienia kosza oraz własny \emph{Eko Wynik} i statystyki miesięczne), zgłasza przepełnienie lub awarię, wystawia oceny z komentarzami, przesyła zdjęcia punktów oraz zgłasza brakujące kaucjomaty.
+    \item \textbf{Właściciel / Kierownik Sklepu} - po złożeniu wniosku z numerem NIP i weryfikacji przez administratora uzyskuje dostęp do panelu KPI przypisanego kaucjomatu (dzienna i miesięczna liczba zwrotów, wykres godzin szczytu, średni czas opróżniania), otrzymuje powiadomienia \textbf{PUSH (Firebase Cloud Messaging)} przy przepełnieniu oraz jednym kliknięciem resetuje stan maszyny po jej opróżnieniu (\texttt{0\%}).
+    \item \textbf{Administrator systemu} - weryfikuje wnioski sklepów, moderuje zgłoszenia nowych kaucjomatów, propozycje zdjęć i zgłoszenia nieodpowiednich treści (zgodnie z aktem o usługach cyfrowych - DSA) oraz zarządza bazą kaucjomatów (CRUD).
+\end{itemize}
+
+\subsection{Problem społeczny i środowiskowy, który rozwiązuje aplikacja}
+Wdrożenie ogólnopolskiego systemu kaucyjnego dla butelek PET, puszek metalowych i butelek szklanych wielokrotnego użytku wprowadziło zupełnie nowy codzienny nawyk konsumencki. W praktyce jednak użytkownicy i placówki handlowe napotykają szereg realnych barier, które obniżają skuteczność recyklingu:
+
+\begin{enumerate}
+    \item \textbf{Zmarnowane wyprawy do przepełnionych lub uszkodzonych automatów} - mieszkańcy przynoszący torby z opakowaniami często trafiają na nieczynny albo zapełniony w 100\% kaucjomat, bez wcześniejszej informacji o jego stanie. Powoduje to frustrację i zniechęca do dalszego udziału w systemie kaucyjnym.
+    \item \textbf{Rozproszenie informacji o lokalizacji punktów} - brak jednej, niezależnej od sieci handlowych mapy obejmującej punkty różnych sklepów w okolicy wraz z godzinami otwarcia, ocenami niezawodności i zdjęciami wejścia.
+    \item \textbf{Kolejki w godzinach szczytu} - w godzinach popołudniowych (16:00-19:00) przed popularnymi punktami tworzą się kolejki. Kaucjomat.GO odpowiada na ten problem w sposób w 100\% prywatny poprzez moduł \emph{Oblężenie punktu (7:00-21:00)}, wyliczany wyłącznie z anonimowych zagregowanych zdarzeń społeczności (bez śledzenia GPS w tle).
+    \item \textbf{Opóźniona reakcja obsługi sklepu na przepełnienie} - personel sklepu często dowiaduje się o pełnym koszu dopiero od zirytowanego klienta. Natychmiastowe powiadomienie PUSH dla zweryfikowanego sklepu skraca czas przestoju automatu.
+    \item \textbf{Brak pozytywnej motywacji proekologicznej} - aplikacja wizualizuje indywidualny wkład użytkownika (\emph{Eko Wynik}, ranga recyklingowa, orientacyjna odzyskana kaucja, podsumowanie miesięczne), wzmacniając trwałe nawyki ekologiczne.
+\end{enumerate}
+
+% ============================================================================
+% 2. WYMAGANIA FUNKCJONALNE I NIEFUNKCJONALNE
+% ============================================================================
+\section{Specyfikacja wymagań systemu}
+
+\subsection{Wymagania funkcjonalne}
+Poniższa tabela zestawia wymagania funkcjonalne zaimplementowane w wersji \texttt{1.0.2}, przypisane do ról użytkowników oraz priorytetu w metodologii MoSCoW (\textbf{M} - Must, \textbf{S} - Should, \textbf{C} - Could).
+
+\begin{longtable}{@{}L{1.4cm} L{3.1cm} L{7.4cm} L{2.4cm} L{1.0cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Obszar} & \textbf{Opis wymagania funkcjonalnego} & \textbf{Rola} & \textbf{Pri.} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Obszar} & \textbf{Opis wymagania funkcjonalnego} & \textbf{Rola} & \textbf{Pri.} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+RF-01 & Mapa i klastry & Wyświetlanie wektorowej mapy Polski (MapLibre + OpenFreeMap) z inteligentnym klastrowaniem punktów, kolorowymi pinezkami statusu (\texttt{Działa}, \texttt{Prawie pełny}, \texttt{Pełny}, \texttt{Awaria}) i centrowaniem GPS. & Gość, Użytk. & M \\
+RF-02 & Wyszukiwanie i filtry & Wyszukiwanie sklepów/adresów w całej Polsce, przycisk \emph{Szukaj w tym obszarze}, filtry (\texttt{Wszystkie}, \texttt{Tylko sprawne}, \texttt{Niepełne}, \texttt{Najbliżej}), przewijalna lista 30 najbliższych kaucjomatów oraz skrót \emph{Najbliższy wolny}. & Gość, Użytk. & M \\
+RF-03 & Podgląd i szczegóły & Karta Bottom Sheet z podglądem punktu oraz ekran szczegółów ze zdjęciem (lub widokiem okolicy Mapillary CC BY-SA 4.0), godzinami otwarcia, oceną, pojemnością i szacowanym zapełnieniem. & Gość, Użytk. & M \\
+RF-04 & Nawigacja Pieszo/Auto & Wyznaczanie osobnych tras pieszych (\texttt{routed-foot}) i samochodowych (\texttt{routed-car}) przez OSRM z realnym czasem dotarcia, przełączaniem trybu na żywo i przekazaniem trasy do Google Maps. & Gość, Użytk. & M \\
+RF-05 & Płynna nawigacja UI & Przełączanie zakładek (\texttt{Mapa}, \texttt{Ulubione}, \texttt{Profil}) gestem przesunięcia (swipe) i animacją slide, historia przycisku \emph{Cofnij}, potwierdzenie wyjścia (podwójne \emph{Cofnij}) oraz zachowanie stanu mapy po powrocie ze szczegółów. & Gość, Użytk. & S \\
+RF-06 & Ulubione & Zapisywanie i usuwanie ulubionych kaucjomatów z szybkim dostępem na dedykowanej zakładce. & Gość, Użytk. & S \\
+RF-07 & Oblężenie punktu & Prezentacja orientacyjnego poziomu oblężenia punktu w godzinach 7:00-21:00 (wykres słupkowy, najlepsze godziny wizyty) na podstawie w pełni anonimowych agregatów (0\% śledzenia GPS). & Gość, Użytk. & S \\
+RF-08 & Uwierzytelnianie & Logowanie kontem Google (Credential Manager), rejestracja i logowanie e-mail (z podglądem hasła, walidacją powtórzenia hasła, potwierdzeniem e-mail i resetem hasła) oraz tryb gościa. & Gość, Użytk. & M \\
+RF-09 & Rejestracja zwrotów & Zapisywanie liczby oddanych opakowań (\texttt{1..500}) za pomocą RPC \texttt{record\_package\_return}, przeliczanie szacowanego zapełnienia kosza oraz aktualizacja \emph{Eko Wyniku} i statystyk miesięcznych. & Użytkownik & M \\
+RF-10 & Zgłaszanie stanu & Zgłaszanie przepełnienia (\texttt{full}) lub awarii (\texttt{fault}) kaucjomatu wraz z opcjonalną notatką i mechanizmem anty-spamowym po stronie bazy. & Użytkownik & M \\
+RF-11 & Opinie i zdjęcia & Wystawianie ocen gwiazdkowych (1-5) z szybkimi tagami i komentarzem, przesyłanie własnych zdjęć kaucjomatów (kompresja JPEG, usuwanie EXIF) do moderacji oraz zgłaszanie brakujących punktów. & Użytkownik & M \\
+RF-12 & Moderacja UGC (DSA) & Zgłaszanie obraźliwych/spamowych opinii lub nieodpowiednich zdjęć poprzez bezpieczne RPC \texttt{report\_ugc\_content}. & Użytkownik & M \\
+RF-13 & Wniosek sklepu & Składanie wniosku o przypisanie kaucjomatu do konta sklepu (nazwa placówki, numer NIP, wybrany automat). & Użytkownik & S \\
+RF-14 & Panel sklepu i PUSH & Przegląd KPI punktu (zwroty dzisiaj/miesiąc, średni czas opróżniania, wykres godzin szczytu), historia alertów, przełącznik powiadomień PUSH (FCM) o przepełnieniu oraz oznaczanie opróżnienia kosza (\texttt{0\%}). & Sklep & M \\
+RF-15 & Panel administratora & Rozpatrywanie wniosków sklepów, akceptacja/odrzucanie propozycji nowych kaucjomatów i zdjęć, moderacja zgłoszeń UGC oraz pełny CRUD punktów na mapie. & Admin & M \\
+RF-16 & Samouczek i aktualizacje & 7-slajdowy animowany samouczek startowy, tryb jasny/ciemny, obsługa braku sieci (baner offline z auto-odświeżaniem) oraz elastyczne aktualizacje \emph{Google Play In-App Updates}. & Wszyscy & S \\
+RF-17 & Prawa użytkownika RODO & Samodzielne trwałe usunięcie konta z poziomu profilu (oraz strony internetowej) wraz z czyszczeniem danych powiązanych. & Użytkownik & M \\
+\end{longtable}
+
+\subsection{Wymagania niefunkcjonalne}
+
+\begin{longtable}{@{}L{1.5cm} L{3.1cm} L{10.9cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Kategoria} & \textbf{Specyfikacja wymagania niefunkcjonalnego} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Kategoria} & \textbf{Specyfikacja wymagania niefunkcjonalnego} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+RNF-01 & Wydajność mapy & Płynne renderowanie mapy wektorowej (60 FPS) w oparciu o \texttt{TextureView}, pobieranie obszarowe z wykorzystaniem indeksu przestrzennego GiST (PostGIS) oraz dynamiczna klasteryzacja dla ponad 18\,600 punktów. \\
+RNF-02 & Bezpieczeństwo danych & Wymuszona szyfrowana transmisja HTTPS (\texttt{usesCleartextTraffic=false}), brak kopii zapasowych wrażliwych danych (\texttt{allowBackup=false}), brak kluczy API Google w kodzie APK, pełna izolacja dostępu przez PostgreSQL RLS oraz funkcje \texttt{SECURITY DEFINER} z utrwalonym \texttt{search\_path}. \\
+RNF-03 & Ochrona prywatności & Brak reklam, usunięte uprawnienie \texttt{AD\_ID}, usuwanie metadanych EXIF (w tym współrzędnych GPS) ze zdjęć przed wysłaniem, brak śledzenia lokalizacji w tle oraz w pełni anonimowy odczyt oblężenia punktu. \\
+RNF-04 & Odporność na błędy i DoS & Limity rozmiaru odpowiedzi HTTP (2 MB dla tras OSRM, 256 KB dla Edge Function) chroniące przed błędem OOM, bezpiecznik quota/circuit-breaker dla zapytań o zdjęcia, limitowanie zapytań anty-spamowych w bazie oraz bezpieczna obsługa wyścigów współbieżnych (cancellation-safe coroutines). \\
+RNF-05 & Kompatybilność & Obsługa urządzeń z Android 8.0 - Android 16 (API 26-36), pełna zgodność z architekturą stron pamięci \textbf{16 KB} wymaganą przez Google Play oraz responsywne skalowanie interfejsu dla małych ekranów i powiększonych czcionek systemowych. \\
+RNF-06 & Utrzymywalność i jakość & Architektura warstwowa Clean Architecture (\texttt{domain} / \texttt{data} / \texttt{ui}), minifikacja i obfuskacja kodu R8/ProGuard, weryfikacja statyczna \texttt{lintVitalRelease} oraz zestaw 66 automatycznych testów jednostkowych JUnit 4. \\
+RNF-07 & Zgodność prawna & Jawna polityka prywatności (RODO), regulamin (DSA), instrukcja usunięcia konta opublikowane w domenie GitHub Pages oraz pełna atrybucja otwartych licencji (OpenStreetMap ODbL, MapLibre BSD-2, OSRM BSD-2, Mapillary CC BY-SA 4.0). \\
+\end{longtable}
+
+% ============================================================================
+% 3. DIAGRAM PRZYPADKÓW UŻYCIA
+% ============================================================================
+\section{Diagram przypadków użycia (UML Use Case)}
+
+Diagram na rysunku~\ref{fig:usecase} przedstawia podział funkcjonalności aplikacji Kaucjomat.GO pomiędzy cztery role użytkowników wraz z dziedziczeniem uprawnień. Każda wyższa rola dziedziczy podstawowe możliwości przeglądania i wyszukiwania, rozszerzając je o operacje społecznościowe, zarządcze lub administracyjne.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\small,
+    uc/.style={
+        ellipse,
+        draw=ecoPrimary,
+        fill=ecoLight,
+        line width=0.8pt,
+        minimum width=3.55cm,
+        minimum height=0.88cm,
+        align=center,
+        text width=3.2cm,
+        inner sep=2pt,
+        font=\sffamily\footnotesize
+    },
+    ucStore/.style={
+        uc,
+        draw=warnAmber,
+        fill=warnAmber!12
+    },
+    ucAdmin/.style={
+        uc,
+        draw=infoBlue,
+        fill=infoBlue!10
+    },
+    assoc/.style={-, draw=slateText!75, line width=0.7pt},
+    gen/.style={-{Triangle[open, length=6pt, width=5pt]}, draw=ecoDark, line width=1pt}
+]
+    % Makro rysujące aktora UML
+    \newcommand{\drawactor}[4]{%
+        \begin{scope}[shift={(#1,#2)}]
+            \draw[line width=1pt, draw=#4] (0,0.42) circle (0.18);
+            \draw[line width=1pt, draw=#4] (0,0.24) -- (0,-0.22);
+            \draw[line width=1pt, draw=#4] (-0.28,0.08) -- (0.28,0.08);
+            \draw[line width=1pt, draw=#4] (0,-0.22) -- (-0.24,-0.58);
+            \draw[line width=1pt, draw=#4] (0,-0.22) -- (0.24,-0.58);
+            \node[below=0.65cm, align=center, font=\sffamily\footnotesize\bfseries, text=#4] {#3};
+        \end{scope}
+    }
+
+    % Granica systemu
+    \draw[rounded corners=10pt, draw=ecoDark, fill=softBg, line width=1.1pt]
+        (-4.5, -6.6) rectangle (4.5, 6.5);
+    \node[anchor=north, font=\sffamily\normalsize\bfseries, text=ecoDark] at (0, 6.32)
+        {System Kaucjomat.GO};
+
+    % Przypadki użycia - kolumna lewa (Gość + Użytkownik)
+    \node[uc] (uc1) at (-2.1, 5.1) {Przeglądanie mapy,\\klastrów i filtrów};
+    \node[uc] (uc2) at (-2.1, 3.6) {Wyszukiwanie punktu\\i lista 30 najbliższych};
+    \node[uc] (uc3) at (-2.1, 2.1) {Sprawdzanie zapełnienia\\i oblężenia (7-21)};
+    \node[uc] (uc4) at (-2.1, 0.6) {Nawigacja Pieszo/Auto\\(OSRM / Google Maps)};
+    \node[uc] (uc5) at (-2.1, -0.9) {Zarządzanie ulubionymi\\i logowanie (Google/e-mail)};
+
+    \node[uc] (uc6) at (-2.1, -2.5) {Rejestracja oddanych\\opakowań i Eko Wynik};
+    \node[uc] (uc7) at (-2.1, -4.0) {Zgłaszanie awarii,\\przepełnienia i treści UGC};
+    \node[uc] (uc8) at (-2.1, -5.5) {Dodawanie opinii, zdjęć\\i nowych kaucjomatów};
+
+    % Przypadki użycia - kolumna prawa (Sklep + Admin)
+    \node[ucStore] (uc9)  at (2.1, 4.4) {Złożenie wniosku\\sklepu (NIP)};
+    \node[ucStore] (uc10) at (2.1, 2.7) {Podgląd KPI i wykresu\\godzin szczytu};
+    \node[ucStore] (uc11) at (2.1, 1.0) {Odbiór alertów PUSH\\o przepełnieniu (FCM)};
+    \node[ucStore] (uc12) at (2.1, -0.7) {Oznaczenie opróżnienia\\kaucjomatu (0\%)};
+
+    \node[ucAdmin] (uc13) at (2.1, -2.5) {Weryfikacja wniosków\\sklepów};
+    \node[ucAdmin] (uc14) at (2.1, -4.0) {Moderacja propozycji\\punktów, zdjęć i UGC};
+    \node[ucAdmin] (uc15) at (2.1, -5.5) {Zarządzanie bazą\\kaucjomatów (CRUD)};
+
+    % Aktorzy lewa strona
+    \drawactor{-6.6}{3.3}{Gość}{ecoDark}
+    \node (actorGuest) at (-6.6, 3.3) {};
+    \drawactor{-6.6}{-3.2}{Użytkownik\\zalogowany}{ecoPrimary}
+    \node (actorUser) at (-6.6, -3.2) {};
+
+    % Aktorzy prawa strona
+    \drawactor{6.6}{2.1}{Właściciel /\\Kierownik Sklepu}{warnAmber!90!black}
+    \node (actorStore) at (6.6, 2.1) {};
+    \drawactor{6.6}{-3.9}{Administrator}{infoBlue}
+    \node (actorAdmin) at (6.6, -3.9) {};
+
+    % Dziedziczenie ról
+    \draw[gen] (-6.6, -2.2) -- (-6.6, 1.9);
+
+    % Połączenia Gość
+    \foreach \t in {uc1,uc2,uc3,uc4,uc5} {
+        \draw[assoc] (-6.1, 3.3) -- (\t.west);
+    }
+
+    % Połączenia Użytkownik zalogowany
+    \foreach \t in {uc6,uc7,uc8} {
+        \draw[assoc] (-6.1, -3.2) -- (\t.west);
+    }
+    \draw[assoc, dashed, draw=ecoPrimary] (-6.1, -2.9) .. controls (-4.8, -0.8) and (0.0, 2.5) .. (uc9.west);
+
+    % Połączenia Sklep
+    \foreach \t in {uc9,uc10,uc11,uc12} {
+        \draw[assoc, draw=warnAmber!80!black] (6.1, 2.1) -- (\t.east);
+    }
+
+    % Połączenia Administrator
+    \foreach \t in {uc13,uc14,uc15} {
+        \draw[assoc, draw=infoBlue!85!black] (6.1, -3.9) -- (\t.east);
+    }
+\end{tikzpicture}%
+}
+\caption{Diagram przypadków użycia (UML Use Case) aplikacji Kaucjomat.GO}
+\label{fig:usecase}
+\end{figure}
+
+% ============================================================================
+% 4. DIAGRAM KLAS
+% ============================================================================
+\section{Architektura oprogramowania i diagram klas (UML)}
+
+Kod źródłowy aplikacji zorganizowano według zasad \textbf{Clean Architecture} z wyraźnym rozdzieleniem na trzy główne warstwy:
+\begin{itemize}
+    \item \texttt{domain} - niezależne modele domenowe (\texttt{Machine}, \texttt{UserSession}, \texttt{MachineTrafficSummary}, \texttt{StoreMachineStats}), interfejsy repozytoriów oraz przypadki użycia (\texttt{FillEstimator}, \texttt{FilterMachinesUseCase}, \texttt{MachineTrafficEstimator}).
+    \item \texttt{data} - implementacje repozytoriów dla Supabase (\texttt{SupabaseMachineRepository}, \texttt{SupabaseAuthRepository} itp.), klienty zewnętrzne (\texttt{OsrmRouteRepository}, \texttt{MachineTrafficRepository}, \texttt{GooglePlacePhotoResolver}, \texttt{GoogleSignInHelper}) oraz pamięć lokalna (\texttt{FavoritesStore}, \texttt{AuthSessionStore}).
+    \item \texttt{ui} - reaktywne ekrany i komponenty Jetpack Compose, kontroler aktualizacji \texttt{InAppUpdateController}, silnik mapy \texttt{MapLibreMapView} oraz nawigacja \texttt{KaucjomatNavHost} z \texttt{HorizontalPager} i stosem historii \texttt{TabHistoryStack}.
+\end{itemize}
+
+Rysunek~\ref{fig:classdiagram} ilustruje kluczowe klasy domenowe oraz powiązane kontrakty repozytoriów i serwisów.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    umlclass/.style={
+        rectangle split,
+        rectangle split parts=3,
+        draw=ecoDark,
+        fill=white,
+        rounded corners=3pt,
+        line width=0.8pt,
+        text width=4.6cm,
+        align=left,
+        rectangle split part fill={ecoLight, white, softBg}
+    },
+    umlenum/.style={
+        rectangle split,
+        rectangle split parts=2,
+        draw=ecoAccent,
+        fill=white,
+        rounded corners=3pt,
+        line width=0.8pt,
+        text width=3.5cm,
+        align=left,
+        rectangle split part fill={ecoAccent!18, white}
+    },
+    umlrepo/.style={
+        rectangle split,
+        rectangle split parts=2,
+        draw=infoBlue,
+        fill=white,
+        rounded corners=3pt,
+        line width=0.8pt,
+        text width=4.6cm,
+        align=left,
+        rectangle split part fill={infoBlue!12, white}
+    },
+    rel/.style={-{Stealth[length=5pt]}, draw=slateText!80, line width=0.75pt},
+    dep/.style={-{Stealth[length=5pt]}, dashed, draw=mutedGray, line width=0.75pt}
+]
+
+    % Wiersz 1: Główne encje domenowe
+    \node[umlclass] (Machine) at (0, 0) {
+        \textbf{Machine}
+        \nodepart{second}
+        + id: Long\\
+        + code: String\\
+        + name: String\\
+        + storeName: String\\
+        + address: String\\
+        + latitude: Double\\
+        + longitude: Double\\
+        + status: MachineStatus\\
+        + fillPct: Int\\
+        + ratingAvg: Double\\
+        + capacity: Int\\
+        + photoUrl: String?
+        \nodepart{third}
+        + distanceMeters: Int?\\
+        + lastEstimatedLabel: String
+    };
+
+    \node[umlenum] (MachineStatus) at (-5.6, 0.8) {
+        \textit{\guillemotleft enum\guillemotright}\\
+        \textbf{MachineStatus}
+        \nodepart{second}
+        WORKING\\
+        ALMOST\_FULL\\
+        FULL\\
+        FAULT
+    };
+
+    \node[umlclass] (Traffic) at (-5.6, -2.5) {
+        \textbf{MachineTrafficSummary}
+        \nodepart{second}
+        + level: TrafficLevel\\
+        + scorePct: Int\\
+        + hourlyBars: List\textless HourlyTrafficBar\textgreater\\
+        + source: TrafficDataSource\\
+        + bestHoursLabel: String\\
+        + lastHourPackages: Int
+        \nodepart{third}
+        + sourceDisclosure: String
+    };
+
+    \node[umlclass] (UserSession) at (6.0, 0.3) {
+        \textbf{UserSession}
+        \nodepart{second}
+        + userId: String?\\
+        + email: String?\\
+        + displayName: String\\
+        + role: UserRole\\
+        + isAuthenticated: Boolean\\
+        + returnedCount: Int
+        \nodepart{third}
+        + estimatedDepositPln(): Double\\
+        + ecoRankTitle(): String\\
+        + ecoRankProgress(): Float
+    };
+
+    \node[umlenum] (UserRole) at (11.2, 1.4) {
+        \textit{\guillemotleft enum\guillemotright}\\
+        \textbf{UserRole}
+        \nodepart{second}
+        USER\\
+        STORE\\
+        ADMIN
+    };
+
+    \node[umlclass] (Review) at (0, -5.0) {
+        \textbf{MachineReview}
+        \nodepart{second}
+        + id: Long\\
+        + machineId: Long\\
+        + authorName: String\\
+        + rating: Int\\
+        + comment: String
+        \nodepart{third}
+        + createdAtLabel: String
+    };
+
+    \node[umlclass] (StoreApp) at (6.0, -4.5) {
+        \textbf{StoreApplication}
+        \nodepart{second}
+        + id: Long\\
+        + machineId: Long\\
+        + storeName: String\\
+        + nip: String\\
+        + status: ApplicationStatus
+        \nodepart{third}
+        + createdAtLabel: String
+    };
+
+    \node[umlclass] (StoreStats) at (11.2, -2.5) {
+        \textbf{StoreMachineStats}
+        \nodepart{second}
+        + machineId: Long\\
+        + todayCount: Int\\
+        + monthCount: Int\\
+        + avgEmptyingMinutes: Int\\
+        + hourlyBuckets: List\textless HourlyBucket\textgreater
+        \nodepart{third}
+        + peakHourLabel(): String?
+    };
+
+    % Wiersz 3: Repozytoria i serwisy
+    \node[umlrepo] (MachineRepo) at (-5.3, -6.9) {
+        \textit{\guillemotleft interface\guillemotright}\\
+        \textbf{MachineRepository}
+        \nodepart{second}
+        + observeMachinesInViewport()\\
+        + searchMachines(query): List\textless Machine\textgreater\\
+        + getMachineById(id): Machine?\\
+        + create/update/deleteMachine()
+    };
+
+    \node[umlrepo] (OsrmRepo) at (0.3, -8.3) {
+        \textbf{OsrmRouteRepository}
+        \nodepart{second}
+        + fetchRoute(origin, dest, mode)\\
+        - readBoundedUtf8(stream, 2MB)
+    };
+
+    \node[umlrepo] (TrafficRepo) at (-5.3, -9.8) {
+        \textbf{MachineTrafficRepository}
+        \nodepart{second}
+        + loadTrafficSummary(machine)\\
+        - fetchCommunitySnapshot(id)
+    };
+
+    \node[umlrepo] (AuthRepo) at (6.0, -8.3) {
+        \textit{\guillemotleft interface\guillemotright}\\
+        \textbf{AuthRepository}
+        \nodepart{second}
+        + signInWithGoogle(idToken)\\
+        + signInWithEmail(email, pass)\\
+        + signUp(email, pass, name)\\
+        + deleteAccount()
+    };
+
+    \node[umlrepo] (ReturnRepo) at (11.2, -6.9) {
+        \textit{\guillemotleft interface\guillemotright}\\
+        \textbf{PackageReturnRepository}
+        \nodepart{second}
+        + recordReturn(machineId, count)\\
+        + markMachineEmptied(machineId)\\
+        + getUserReturnStats()
+    };
+
+    % Relacje
+    \draw[rel] (Machine.west) -- (MachineStatus.east);
+    \draw[rel] (UserSession.east) -- (UserRole.west);
+    \draw[rel] (Review.north) -- node[right, font=\tiny]{1..*} (Machine.south);
+    \draw[rel] (StoreApp.west) -| node[pos=0.25, above, font=\tiny]{*} ([xshift=0.9cm]Machine.south);
+    \draw[rel] (StoreStats.west) -- ++(-0.45,0) |- ([yshift=-0.9cm]Machine.east);
+    \draw[dep] (MachineRepo.north) -- (Machine.south west);
+    \draw[dep] (TrafficRepo.north) -- (Traffic.south);
+    \draw[dep] (OsrmRepo.north) -- (Review.south);
+    \draw[dep] (AuthRepo.north) -- (StoreApp.south);
+    \draw[dep] (ReturnRepo.north) -- (StoreStats.south);
+    \draw[dep] (Traffic.east) -- (Machine.west |- Traffic.east);
+
+\end{tikzpicture}%
+}
+\caption{Uproszczony diagram klas warstwy domenowej oraz repozytoriów Kaucjomat.GO}
+\label{fig:classdiagram}
+\end{figure}
+
+% ============================================================================
+% 5. DIAGRAM BAZY DANYCH (ERD)
+% ============================================================================
+\section{Model danych i diagram bazy danych (ERD)}
+
+Warstwa danych opiera się na relacyjnej bazie \textbf{PostgreSQL} hostowanej w usłudze \textbf{Supabase} wraz z rozszerzeniem przestrzennym \textbf{PostGIS} (\texttt{geography(Point, 4326)} z indeksem GiST). Schemat rozwijany jest w sposób wersjonowany poprzez 19 migracji SQL w katalogu \texttt{supabase/migrations/}.
+
+Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
+\begin{itemize}
+    \item \textbf{Row Level Security (RLS)} aktywne na wszystkich tabelach produkcyjnych - izolujące dane prywatne (\texttt{device\_tokens}, \texttt{store\_applications}, \texttt{content\_reports}, \texttt{machine\_proposals}, \texttt{machine\_photo\_proposals}).
+    \item \textbf{Funkcje RPC \texttt{SECURITY DEFINER}} z jawnie zablokowanym \texttt{search\_path} (\texttt{public, pg\_temp}) obsługujące atomowe operacje biznesowe: \texttt{record\_package\_return}, \texttt{mark\_machine\_emptied}, \texttt{review\_store\_application}, \texttt{review\_machine\_proposal}, \texttt{review\_machine\_photo\_proposal}, \texttt{report\_ugc\_content}, \texttt{get\_store\_machine\_stats}, \texttt{get\_user\_personal\_stats} oraz anonimowe \texttt{get\_machine\_traffic\_summary}.
+    \item \textbf{Triggery bazodanowe} automatycznie synchronizujące kolumnę przestrzenną \texttt{location} (PostGIS), przeliczające średnią ocenę kaucjomatu (\texttt{refresh\_machine\_rating}) oraz wyzwalające Edge Function \texttt{notify-store-overflow} do wysyłki powiadomień PUSH (FCM).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    tbl/.style={
+        rectangle split,
+        rectangle split parts=2,
+        draw=ecoDark,
+        fill=white,
+        rounded corners=3pt,
+        line width=0.8pt,
+        text width=4.3cm,
+        align=left,
+        rectangle split part fill={ecoDark, white}
+    },
+    tblhead/.style={color=white, font=\sffamily\scriptsize\bfseries},
+    fk/.style={-{Stealth[length=5pt]}, draw=slateText!80, line width=0.75pt}
+]
+    % Centralna tabela machines
+    \node[tbl, text width=4.8cm] (machines) at (0, 0) {
+        \textcolor{white}{\textbf{machines}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{UQ} code : text\\
+        name, store\_name, address : text\\
+        latitude, longitude : double\\
+        location : geography(Point, 4326)\\
+        status : machine\_status\\
+        fill\_pct : int (0..100)\\
+        capacity : int (def. 500)\\
+        rating\_avg : numeric(3,2)\\
+        photo\_url : text\\
+        \textbf{FK} store\_owner\_id $\rightarrow$ profiles.id\\
+        updated\_at : timestamptz
+    };
+
+    % Profiles
+    \node[tbl] (profiles) at (-6.3, 1.4) {
+        \textcolor{white}{\textbf{profiles}}
+        \nodepart{second}
+        \textbf{PK/FK} id $\rightarrow$ auth.users.id\\
+        display\_name : text\\
+        role : user\_role\\
+        returned\_count : int\\
+        created\_at : timestamptz
+    };
+
+    % Device tokens
+    \node[tbl] (tokens) at (-6.3, -2.1) {
+        \textcolor{white}{\textbf{device\_tokens}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        \textbf{UQ} fcm\_token : text\\
+        push\_enabled : boolean\\
+        updated\_at : timestamptz
+    };
+
+    % Returns log
+    \node[tbl] (returns) at (6.3, 3.0) {
+        \textcolor{white}{\textbf{returns\_log}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        items\_count : int (1..500)\\
+        created\_at : timestamptz
+    };
+
+    % Reports
+    \node[tbl] (reports) at (6.3, -0.3) {
+        \textcolor{white}{\textbf{reports}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        type : report\_type (full/fault)\\
+        note : text\\
+        created\_at : timestamptz
+    };
+
+    % Alerts
+    \node[tbl] (alerts) at (6.3, -3.5) {
+        \textcolor{white}{\textbf{alerts}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        title, message : text\\
+        is\_resolved : boolean\\
+        created\_at : timestamptz
+    };
+
+    % Reviews
+    \node[tbl] (reviews) at (0, 4.9) {
+        \textcolor{white}{\textbf{reviews}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        author\_name : text\\
+        rating : int (1..5)\\
+        comment : text
+    };
+
+    % Store applications
+    \node[tbl] (storeapps) at (-6.3, -5.5) {
+        \textcolor{white}{\textbf{store\_applications}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        store\_name, nip : text\\
+        status : application\_status\\
+        \textbf{FK} reviewed\_by $\rightarrow$ profiles.id
+    };
+
+    % Machine proposals
+    \node[tbl] (proposals) at (0, -5.5) {
+        \textcolor{white}{\textbf{machine\_proposals}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} user\_id $\rightarrow$ profiles.id\\
+        store\_name, address : text\\
+        latitude, longitude : double\\
+        photo\_url : text\\
+        status : application\_status
+    };
+
+    % Photo proposals
+    \node[tbl] (photoprops) at (6.3, -6.6) {
+        \textcolor{white}{\textbf{machine\_photo\_proposals}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        \textbf{FK} user\_id $\rightarrow$ auth.users.id\\
+        photo\_url : text\\
+        status : text (pending/approved/...)
+    };
+
+    % Content reports (UGC)
+    \node[tbl] (ugc) at (-6.3, 4.9) {
+        \textcolor{white}{\textbf{content\_reports (UGC)}}
+        \nodepart{second}
+        \textbf{PK} id : bigint\\
+        \textbf{FK} reporter\_user\_id $\rightarrow$ profiles.id\\
+        \textbf{FK} machine\_id $\rightarrow$ machines.id\\
+        \textbf{FK} review\_id $\rightarrow$ reviews.id\\
+        target\_type, reason, status : text
+    };
+
+    % Relacje FK
+    \draw[fk] (machines.west) -- node[above, font=\tiny]{0..*} (profiles.east |- machines.west);
+    \draw[fk] (tokens.north) -- node[right, font=\tiny]{*} (profiles.south);
+    \draw[fk] (returns.west) -- node[above, font=\tiny]{*} (machines.east |- returns.west);
+    \draw[fk] (reports.west) -- node[above, font=\tiny]{*} (machines.east |- reports.west);
+    \draw[fk] (alerts.west) -- node[above, font=\tiny]{*} (machines.east |- alerts.west);
+    \draw[fk] (reviews.south) -- node[right, font=\tiny]{*} (machines.north);
+    \draw[fk] (storeapps.north east) -- (machines.south west);
+    \draw[fk] (proposals.west) -- (profiles.south east |- proposals.west);
+    \draw[fk] (photoprops.north west) -- (machines.south east);
+    \draw[fk] (ugc.south) -- (profiles.north);
+    \draw[fk] (ugc.east) -- (reviews.west);
+
+\end{tikzpicture}%
+}
+\caption{Diagram encji i związków (ERD) bazy danych PostgreSQL/PostGIS w Supabase}
+\label{fig:erd}
+\end{figure}
+
+% ============================================================================
+% 6. HARMONOGRAM PRAC - DIAGRAM GANTTA
+% ============================================================================
+\section{Harmonogram realizacji projektu - diagram Gantta}
+
+Diagram Gantta na rysunku~\ref{fig:gantt} odzwierciedla rzeczywisty harmonogram wytwarzania aplikacji na podstawie historii commitów w repozytorium Git (okres od \textbf{4 grudnia 2026 r.} do \textbf{26 grudnia 2026 r.}).
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\footnotesize]
+    % Oś czasu: 23 dni (04.12 -> 26.12), każdy dzień = 0.50 cm (0..11.5 cm), prawy margines na etykiety do 13.0 cm
+    \def\xscale{0.50}
+    \def\rowh{0.68}
+    \def\labelw{6.3}
+    \def\rightedge{13.0}
+
+    % Tło nagłówka osi czasu
+    \fill[ecoDark] (-\labelw, 0.4) rectangle (\rightedge, 1.1);
+    \node[anchor=west, text=white, font=\sffamily\footnotesize\bfseries] at (-\labelw+0.15, 0.75) {Etap prac (zgodny z historią Git)};
+
+    % Etykiety dat co 2 dni (04.12 .. 26.12)
+    \foreach \day/\lbl in {0/04.12, 2/06.12, 4/08.12, 6/10.12, 8/12.12, 10/14.12, 12/16.12, 14/18.12, 16/20.12, 18/22.12, 20/24.12, 22/26.12} {
+        \node[text=white, font=\sffamily\scriptsize\bfseries] at (\day*\xscale + 0.25, 0.75) {\lbl};
+        \draw[borderGray!65, dashed, line width=0.4pt] (\day*\xscale, 0.4) -- (\day*\xscale, -10*\rowh + 0.15);
+    }
+
+    % Wiersze z paskami Gantta (nr, startDay, endDay, kolor, etykieta, opis na pasku)
+    \newcommand{\ganttrow}[6]{%
+        \pgfmathsetmacro{\y}{-(#1-1)*\rowh}
+        \ifodd#1
+            \fill[softBg] (-\labelw, \y-0.32) rectangle (\rightedge, \y+0.32);
+        \fi
+        \draw[borderGray!50, line width=0.35pt] (-\labelw, \y-0.32) -- (\rightedge, \y-0.32);
+        \node[anchor=west, text=slateText, font=\sffamily\scriptsize] at (-\labelw+0.12, \y) {\textbf{#1.} #5};
+        \pgfmathsetmacro{\xstart}{(#2)*\xscale}
+        \pgfmathsetmacro{\xend}{(#3)*\xscale}
+        \fill[#4, rounded corners=2.5pt] (\xstart, \y-0.20) rectangle (\xend, \y+0.20);
+        \node[anchor=west, text=slateText!85, font=\sffamily\tiny] at (\xend+0.12, \y) {#6};
+    }
+
+    \ganttrow{1}{0.0}{1.0}{ecoPrimary}{Fundamenty, MapLibre, PostGIS, MVP}{04.12 (PR \#22-\#45)}
+    \ganttrow{2}{1.0}{2.0}{ecoPrimary!85}{Panel sklepu, FCM Push, OSRM, R8}{05.12 (PR \#46-\#59)}
+    \ganttrow{3}{2.0}{3.0}{ecoAccent}{Google Auth, klastry, nowy detal M3}{06.12 (PR \#61-\#63)}
+    \ganttrow{4}{3.0}{4.0}{ecoAccent}{Baza 18\,602 punktów, RODO, anty-spam}{07.12}
+    \ganttrow{5}{6.0}{7.0}{infoBlue!80}{Hardening RLS, UGC/DSA, 16 KB, CI/CD}{10.12}
+    \ganttrow{6}{7.0}{8.0}{infoBlue!70}{Admin v2, Eko Wynik, samouczek, Mapillary}{11.12}
+    \ganttrow{7}{13.0}{14.0}{warnAmber!85}{API 36, audyt \#18, testy Google Play 1.0.0}{17.12}
+    \ganttrow{8}{16.0}{17.0}{ecoPrimary}{Wersja 1.0.1 i 1.0.2 (UX, OSRM, In-App Upd.)}{20.12}
+    \ganttrow{9}{17.0}{18.0}{ecoAccent}{Oblężenie 7-21 (RPC \#19) i strona beta}{21.12}
+    \ganttrow{10}{22.0}{23.0}{ecoDark}{Audyt końcowy, AAB, polityka, dokumentacja}{26.12}
+
+    % Ramka zewnętrzna
+    \draw[ecoDark, line width=0.8pt] (-\labelw, 1.1) rectangle (\rightedge, -10*\rowh + 0.15);
+\end{tikzpicture}%
+}
+\caption{Diagram Gantta realizacji projektu Kaucjomat.GO (grudzień 2026)}
+\label{fig:gantt}
+\end{figure}
+
+% ============================================================================
+% 7. PRZEGLĄD EKRANÓW APLIKACJI
+% ============================================================================
+\section{Przegląd interfejsu użytkownika i kluczowych ekranów}
+
+Interfejs aplikacji został wykonany w standardzie \textbf{Material Design 3} z autorską paletą \emph{Eko Szmaragd} (obsługującą tryb jasny i ciemny) oraz pełnym poszanowaniem bezpiecznych marginesów systemowych (\texttt{edge-to-edge}). Poniżej przedstawiono główne ekrany aplikacji wraz z opisem ich roli i funkcjonalności.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.44\textwidth}
+    \centering
+    \fboxsep=2pt
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{01_powitanie.png}}
+    \caption{Ekran powitalny i wybór trybu logowania}
+    \label{fig:screen-welcome}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.44\textwidth}
+    \centering
+    \fboxsep=2pt
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{02_mapa.png}}
+    \caption{Interaktywna mapa wektorowa z filtrami}
+    \label{fig:screen-map}
+\end{subfigure}
+\vspace{0.4cm}
+
+\begin{minipage}{0.96\textwidth}
+\small
+\textbf{Opis ekranu powitalnego (rys.~\ref{fig:screen-welcome}):} Pierwszy widok po animacji maskotki \emph{Kaucjomat.GO}. Umożliwia jednoklikowe logowanie kontem Google (AndroidX Credential Manager), rejestrację lub logowanie adresem e-mail (w wersji 1.0.2 z podglądem hasła i weryfikacją powtórzenia) oraz natychmiastowe przejście do mapy w trybie gościa bez zakładania konta.
+
+\vspace{4pt}
+\textbf{Opis ekranu mapy (rys.~\ref{fig:screen-map}):} Centralny widok aplikacji oparty na MapLibre i OpenFreeMap. Zawiera górny pasek wyszukiwania (z przewijalną listą 30 najbliższych kaucjomatów), szybki przycisk \emph{Najbliższy wolny}, chipy filtrów statusu, klastry i kolorowe pinezki punktów, skrót dodawania nowego punktu, centrowanie GPS oraz dolny pasek zakładek obsługujący również płynne przesuwanie palcem (swipe).
+\end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.44\textwidth}
+    \centering
+    \fboxsep=2pt
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{03_podglad_kaucjomatu.png}}
+    \caption{Karta szybkiego podglądu (Bottom Sheet)}
+    \label{fig:screen-preview}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.44\textwidth}
+    \centering
+    \fboxsep=2pt
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{04_szczegoly_kaucjomatu.png}}
+    \caption{Ekran szczegółów kaucjomatu}
+    \label{fig:screen-details}
+\end{subfigure}
+\vspace{0.4cm}
+
+\begin{minipage}{0.96\textwidth}
+\small
+\textbf{Opis podglądu punktu (rys.~\ref{fig:screen-preview}):} Wysuwana karta podglądu prezentuje najważniejsze informacje bez opuszczania mapy: status pracy automatu, dokładny adres, dystans i szacowany czas dojścia pieszo, średnią ocenę, wspólny pasek zapełnienia kosza z czasem aktualizacji, przycisk dodania do ulubionych oraz szybkie akcje \emph{Nawiguj} (trasa piesza lub samochodowa) i \emph{Szczegóły}.
+
+\vspace{4pt}
+\textbf{Opis ekranu szczegółów (rys.~\ref{fig:screen-details}):} Pełna karta kaucjomatu ze zdjęciem (lub widokiem okolicy z Mapillary CC BY-SA 4.0) oraz przyciskiem \emph{Dodaj zdjęcie}, godzinami otwarcia, kafelkami dystansu/oceny/pojemności, sekcją szacowanego zapełnienia (uzupełnioną w wersji 1.0.2 o wykres godzinowego oblężenia 7:00-21:00), akcją \emph{Oddałem opakowania}, przyciskami \emph{Zgłoś pełny} i \emph{Zgłoś awarię}, sekcją opinii społeczności oraz dolnym paskiem uruchamiającym nawigację w aplikacji lub w Google Maps.
+\end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fboxsep=2pt
+\fcolorbox{borderGray}{white}{\includegraphics[width=0.38\textwidth]{05_profil.png}}
+\caption{Ekran profilu użytkownika, ustawień oraz dokumentów prawnych}
+\label{fig:screen-profile}
+\vspace{0.35cm}
+
+\begin{minipage}{0.96\textwidth}
+\small
+\textbf{Opis ekranu profilu (rys.~\ref{fig:screen-profile}):} Centrum konta i personalizacji. W trybie gościa zachęca do logowania, natomiast po zalogowaniu prezentuje kartę \emph{Eko Wyniku} z rangą recyklingową i statystykami miesięcznymi. Udostępnia przełącznik motywu (tryb jasny/ciemny), formularz wniosku dla sklepów (lub wejście do \emph{Panelu sklepu} / \emph{Panelu administratora} po nadaniu roli), interaktywny 7-slajdowy samouczek oraz bezpośredni dostęp do Polityki prywatności (RODO), Regulaminu (DSA) i wykazu licencji otwartych.
+\end{minipage}
+\end{figure}
+
+% ============================================================================
+% 8. BEZPIECZEŃSTWO I WERYFIKACJA JAKOŚCI
+% ============================================================================
+\section{Audyt bezpieczeństwa i weryfikacja jakości}
+
+Przed publikacją wersji \texttt{1.0.2} w Google Play przeprowadzono kompleksowy audyt kodu aplikacji mobilnej, konfiguracji manifestu Android, polityk RLS oraz funkcji Supabase Edge Functions:
+\begin{itemize}
+    \item \textbf{Bezpieczeństwo sieciowe i pamięć} - wprowadzono twarde limity odczytu strumieni HTTP (2 MB dla OSRM oraz 256 KB dla Edge Function) chroniące aplikację przed wyczerpaniem pamięci (OOM), wymuszono ścisłą walidację schematu \texttt{https://} przy otwieraniu zewnętrznych odnośników prawnych oraz usunięto martwy kod historycznych zapytań do Google Places API.
+    \item \textbf{Stabilność współbieżna i cykl życia UI} - naprawiono przekazywanie zdarzeń sieciowych \texttt{NetworkCallback} na główny wątek UI (Main Looper), wyeliminowano warunek wyścigu (race condition) przy szybkim przełączaniu tras \emph{Pieszo}/\emph{Auto}, dodano obsługę przycisku \emph{Cofnij} zamykającą aktywną nawigację oraz zabezpieczono asynchroniczne callbacki \emph{Google Play In-App Updates} przed wywołaniem na zamykanym ekranie.
+    \item \textbf{Ochrona przed wyciekiem szczegółów technicznych} - zablokowano wyświetlanie surowych komunikatów wyjątków autoryzacji w interfejsie użytkownika, zastępując je bezpiecznymi komunikatami w języku polskim.
+    \item \textbf{Weryfikacja automatyczna} - wszystkie 66 testów jednostkowych JUnit 4, statyczna analiza \texttt{lintVitalRelease}, optymalizacja R8 oraz kryptograficzna weryfikacja podpisu pakietu \texttt{app-release.aab} (\texttt{jarsigner}) zakończyły się wynikiem pozytywnym.
+\end{itemize}
+
+% ============================================================================
+% 9. PODSUMOWANIE I REPOZYTORIUM
+% ============================================================================
+\section{Podsumowanie}
+
+Projekt \textbf{Kaucjomat.GO} stanowi kompletne, gotowe do wdrożenia produkcyjnego rozwiązanie mobilne odpowiadające na realne wyzwania polskiego systemu kaucyjnego. Połączenie ogólnopolskiej bazy punktów, otwartej mapy wektorowej, niezależnego routingu pieszego i samochodowego, prywatnego modelu szacowania oblężenia oraz powiadomień PUSH dla sklepów tworzy spójny ekosystem korzystny zarówno dla konsumentów, jak i dla placówek handlowych.
+
+Zastosowanie nowoczesnych standardów Android (Jetpack Compose, Material Design 3, API 36, wsparcie 16 KB), rygorystycznej architektury bezpieczeństwa w Supabase (RLS, PostGIS, Edge Functions) oraz transparentnego podejścia do prywatności (RODO, DSA, brak śledzenia i reklam) zapewnia aplikacji wysoką niezawodność oraz łatwość dalszego rozwoju.
+
+\vspace{0.5cm}
+\begin{center}
+\begin{tikzpicture}
+    \node[
+        rounded corners=8pt,
+        fill=ecoLight,
+        draw=ecoPrimary,
+        line width=1pt,
+        inner sep=14pt,
+        text width=0.92\textwidth,
+        align=left
+    ] {
+        \textbf{\textcolor{ecoDark}{Odnośniki do projektu i dokumentacji online:}}\\[6pt]
+        \begin{tabular}{@{}L{4.0cm} L{9.6cm}@{}}
+            \textbf{Repozytorium GitHub:} & \url{https://github.com/serafineek/kaucjomat.GO} \\
+            \textbf{Polityka prywatności:} & \url{https://serafineek.github.io/kaucjomat.GO/privacy-policy.html} \\
+            \textbf{Regulamin (DSA):} & \url{https://serafineek.github.io/kaucjomat.GO/terms.html} \\
+            \textbf{Usuwanie konta:} & \url{https://serafineek.github.io/kaucjomat.GO/account-deletion.html} \\
+            \textbf{Strona testów beta:} & \url{https://serafineek.github.io/kaucjomat.GO/beta.html} \\
+        \end{tabular}
+    };
+\end{tikzpicture}
+\end{center}
+
+\end{document}

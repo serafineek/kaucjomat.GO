@@ -272,7 +272,7 @@ class SupabaseAuthRepository : AuthRepository {
         val current = _session.value
         val fallbackName = when (role) {
             UserRole.USER -> "Demo Użytkownik"
-            UserRole.STORE -> "Demo Sklep (Biedronka)"
+            UserRole.STORE -> "Demo Sklep (Przykładowy)"
             UserRole.ADMIN -> "Demo Administrator"
         }
         val fallbackEmail = when (role) {
@@ -339,8 +339,7 @@ class SupabaseAuthRepository : AuthRepository {
                 "Zbyt wiele prób w krótkim czasie. Odczekaj chwilę i spróbuj ponownie."
             "unable to resolve host" in lower || "failed to connect" in lower || "timeout" in lower ->
                 "Brak połączenia z serwerem. Sprawdź dostęp do internetu."
-            raw.isNotBlank() -> raw
-            else -> "Wystąpił błąd autoryzacji. Spróbuj ponownie."
+            else -> "Wystąpił błąd autoryzacji. Sprawdź dane i spróbuj ponownie."
         }
     }
 }

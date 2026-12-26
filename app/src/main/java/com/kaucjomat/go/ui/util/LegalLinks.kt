@@ -14,8 +14,12 @@ object LegalLinks {
     const val EMAIL_CONFIRMATION_REDIRECT_URL = "https://serafineek.github.io/kaucjomat.GO/email-confirmed.html"
 
     fun openUrl(context: Context, url: String) {
+        if (!url.startsWith("https://")) return
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
     }
 }

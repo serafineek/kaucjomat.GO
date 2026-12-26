@@ -579,7 +579,7 @@ private suspend fun renderMachinePins(
                 ),
                 PropertyFactory.textSize(13f),
                 PropertyFactory.textColor("#FFFFFF"),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
                 PropertyFactory.textIgnorePlacement(true),
                 PropertyFactory.textAllowOverlap(true),
             )

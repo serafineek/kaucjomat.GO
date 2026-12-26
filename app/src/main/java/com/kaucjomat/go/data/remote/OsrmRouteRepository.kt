@@ -13,6 +13,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -22,6 +24,7 @@ import kotlin.math.roundToInt
 
 private const val ROUTE_CACHE_TTL_MS = 10L * 60L * 1000L
 private const val ROUTE_CACHE_MAX_ENTRIES = 80
+private const val MAX_ROUTE_RESPONSE_BYTES = 2 * 1024 * 1024 // 2 MB limit (ochrona przed OOM)
 private const val WALKING_METERS_PER_MINUTE = 78.0
 private const val DRIVING_METERS_PER_MINUTE = 480.0
 private const val MAX_PLAUSIBLE_WALK_SPEED_MPS = 2.2
@@ -136,7 +139,8 @@ object OsrmRouteRepository {
             if (connection.responseCode !in 200..299) {
                 null
             } else {
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val body = readBoundedUtf8(connection.inputStream, MAX_ROUTE_RESPONSE_BYTES)
+                    ?: return@runCatching null
                 parseOsrmRouteJson(
                     rawJson = body,
                     destination = destination,
@@ -148,6 +152,20 @@ object OsrmRouteRepository {
             connection.disconnect()
         }
     }.getOrNull()
+
+    private fun readBoundedUtf8(stream: InputStream, maxBytes: Int): String? = stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
 
     internal fun parseOsrmRouteJson(
         rawJson: String,

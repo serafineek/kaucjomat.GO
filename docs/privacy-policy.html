@@ -39,7 +39,7 @@
 </head>
 <body>
   <h1>Polityka prywatności (RODO) - Kaucjomat.GO</h1>
-  <p class="meta">Obowiązuje od: 17 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
+  <p class="meta">Obowiązuje od: 17 grudnia 2026 r. • Ostatnia aktualizacja: 26 grudnia 2026 r. • Aplikacja Android (<code>com.kaucjomat.go</code>)</p>
 
   <div class="tldr">
     <h2 style="margin-top:0;">W skrócie (najważniejsze w 20 sekund)</h2>
@@ -61,7 +61,8 @@
     <li><strong>Lokalizacja GPS (przybliżona i dokładna — wyłącznie na pierwszym planie):</strong> wycentrowanie mapy, obliczenie dystansu i wyznaczenie trasy do kaucjomatu (zgoda w systemie Android — art. 6 ust. 1 lit. a RODO).</li>
     <li><strong>Dane konta (adres e-mail, nazwa wyświetlana, identyfikator UID, rola):</strong> logowanie (e-mail/hasło lub Google Sign-In) i obsługa funkcji społecznościowych (wykonanie usługi wg <a href="terms.html">Regulaminu</a> — art. 6 ust. 1 lit. b RODO).</li>
     <li><strong>Treści i aktywność społeczności (UGC):</strong> opinie, zgłoszenia awarii/przepełnienia, statystyki zwrotów, propozycje nowych punktów i zdjęć (kompresowanych lokalnie z usunięciem metadanych EXIF) oraz wnioski sklepów (nazwa firmy, NIP) — realizacja usługi (art. 6 ust. 1 lit. b RODO) oraz prawnie uzasadniony interes administratora w postaci ochrony anty-spamowej i moderacji treści (art. 6 ust. 1 lit. f RODO).</li>
-    <li><strong>Token powiadomień PUSH (Firebase Cloud Messaging):</strong> opcjonalnie dla kont sklepów w celu dostarczania alertów o przepełnieniu (zgoda — art. 6 ust. 1 lit. a RODO; token jest usuwany przy wylogowaniu).</li>
+    <li><strong>Token powiadomień PUSH (Firebase Cloud Messaging):</strong> opcjonalnie dla kont sklepów w celu dostarczania alertów o przepełnieniu (zgoda - art. 6 ust. 1 lit. a RODO; token jest usuwany przy wylogowaniu).</li>
+    <li><strong>Szacowane oblężenie punktu (wykres 7:00-21:00):</strong> funkcja działa wyłącznie na podstawie anonimowych, zbiorczych statystyk godzinowych zwrotów i zgłoszeń (bez identyfikatorów kont i urządzeń) oraz lokalnego modelu pory dnia - bez śledzenia lokalizacji GPS w tle i bez profilowania użytkowników.</li>
   </ul>
   <p>Nie stosujemy zautomatyzowanego podejmowania decyzji ani profilowania w rozumieniu art. 22 RODO.</p>
 
@@ -69,7 +70,7 @@
   <p>Wszystkie dane przesyłane są wyłącznie po szyfrowanym połączeniu HTTPS/TLS (<code>usesCleartextTraffic="false"</code>) do niezbędnych podmiotów przetwarzających:</p>
   <ul>
     <li><strong>Supabase Inc.</strong> — infrastruktura bazy danych PostgreSQL (z kontrolą dostępu Row-Level Security), uwierzytelniania i pamięci zdjęć (region UE),</li>
-    <li><strong>Google LLC / Firebase</strong> — opcjonalne logowanie przez konto Google (Credential Manager) oraz powiadomienia PUSH (FCM); ewentualny transfer poza EOG odbywa się na podstawie <em>EU-US Data Privacy Framework</em> oraz Standardowych Klauzul Umownych (SCC),</li>
+    <li><strong>Google LLC / Firebase / Google Play</strong> - opcjonalne logowanie przez konto Google (Credential Manager), powiadomienia PUSH (FCM) oraz sprawdzanie dostępności nowszej wersji aplikacji za pomocą oficjalnego mechanizmu <strong>Google Play In-App Updates</strong> (komunikacja z lokalnym Sklepem Google Play bez zbierania ani przesyłania danych osobowych przez Kaucjomat.GO); ewentualny transfer poza EOG odbywa się na podstawie <em>EU-US Data Privacy Framework</em> oraz Standardowych Klauzul Umownych (SCC),</li>
     <li><strong>OpenFreeMap / OpenStreetMap, OSRM, Mapillary</strong> — otwarte kafelki mapy, wyznaczanie tras i opcjonalny publiczny podgląd okolicy (na serwer Mapillary przesyłane są wyłącznie współrzędne kaucjomatu, bez danych użytkownika).</li>
   </ul>
 

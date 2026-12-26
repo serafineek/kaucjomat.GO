@@ -6,10 +6,15 @@
 % (do katalogu głównego projektu lub do podkatalogu screenshots/).
 \documentclass[11pt,a4paper]{article}
 
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
 \usepackage[polish]{babel}
-\usepackage{lmodern}
 \usepackage[a4paper, margin=2.2cm, headheight=14pt]{geometry}
 \usepackage{xcolor}
 \usepackage{graphicx}
@@ -291,65 +296,63 @@ Diagram na rysunku~\ref{fig:usecase} przedstawia podział funkcjonalności aplik
 
     % Granica systemu
     \draw[rounded corners=10pt, draw=ecoDark, fill=softBg, line width=1.1pt]
-        (-4.5, -6.6) rectangle (4.5, 6.5);
+        (-4.7, -6.6) rectangle (4.7, 6.5);
     \node[anchor=north, font=\sffamily\normalsize\bfseries, text=ecoDark] at (0, 6.32)
         {System Kaucjomat.GO};
 
     % Przypadki użycia - kolumna lewa (Gość + Użytkownik)
-    \node[uc] (uc1) at (-2.1, 5.1) {Przeglądanie mapy,\\klastrów i filtrów};
-    \node[uc] (uc2) at (-2.1, 3.6) {Wyszukiwanie punktu\\i lista 30 najbliższych};
-    \node[uc] (uc3) at (-2.1, 2.1) {Sprawdzanie zapełnienia\\i oblężenia (7-21)};
-    \node[uc] (uc4) at (-2.1, 0.6) {Nawigacja Pieszo/Auto\\(OSRM / Google Maps)};
-    \node[uc] (uc5) at (-2.1, -0.9) {Zarządzanie ulubionymi\\i logowanie (Google/e-mail)};
+    \node[uc] (uc1) at (-2.35, 5.1) {Przeglądanie mapy,\\klastrów i filtrów};
+    \node[uc] (uc2) at (-2.35, 3.6) {Wyszukiwanie punktu\\i lista 30 najbliższych};
+    \node[uc] (uc3) at (-2.35, 2.1) {Sprawdzanie zapełnienia\\i oblężenia (7-21)};
+    \node[uc] (uc4) at (-2.35, 0.6) {Nawigacja Pieszo/Auto\\(OSRM / Google Maps)};
+    \node[uc] (uc5) at (-2.35, -0.9) {Zarządzanie ulubionymi\\i logowanie (Google/e-mail)};
 
-    \node[uc] (uc6) at (-2.1, -2.5) {Rejestracja oddanych\\opakowań i Eko Wynik};
-    \node[uc] (uc7) at (-2.1, -4.0) {Zgłaszanie awarii,\\przepełnienia i treści UGC};
-    \node[uc] (uc8) at (-2.1, -5.5) {Dodawanie opinii, zdjęć\\i nowych kaucjomatów};
+    \node[uc] (uc6) at (-2.35, -2.5) {Rejestracja oddanych\\opakowań i Eko Wynik};
+    \node[uc] (uc7) at (-2.35, -4.0) {Zgłaszanie awarii,\\przepełnienia i treści UGC};
+    \node[uc] (uc8) at (-2.35, -5.5) {Dodawanie opinii, zdjęć\\i nowych kaucjomatów};
 
     % Przypadki użycia - kolumna prawa (Sklep + Admin)
-    \node[ucStore] (uc9)  at (2.1, 4.4) {Złożenie wniosku\\sklepu (NIP)};
-    \node[ucStore] (uc10) at (2.1, 2.7) {Podgląd KPI i wykresu\\godzin szczytu};
-    \node[ucStore] (uc11) at (2.1, 1.0) {Odbiór alertów PUSH\\o przepełnieniu (FCM)};
-    \node[ucStore] (uc12) at (2.1, -0.7) {Oznaczenie opróżnienia\\kaucjomatu (0\%)};
+    \node[ucStore] (uc9)  at (2.35, 4.4) {Złożenie wniosku\\sklepu (NIP)};
+    \node[ucStore] (uc10) at (2.35, 2.7) {Podgląd KPI i wykresu\\godzin szczytu};
+    \node[ucStore] (uc11) at (2.35, 1.0) {Odbiór alertów PUSH\\o przepełnieniu (FCM)};
+    \node[ucStore] (uc12) at (2.35, -0.7) {Oznaczenie opróżnienia\\kaucjomatu (0\%)};
 
-    \node[ucAdmin] (uc13) at (2.1, -2.5) {Weryfikacja wniosków\\sklepów};
-    \node[ucAdmin] (uc14) at (2.1, -4.0) {Moderacja propozycji\\punktów, zdjęć i UGC};
-    \node[ucAdmin] (uc15) at (2.1, -5.5) {Zarządzanie bazą\\kaucjomatów (CRUD)};
+    \node[ucAdmin] (uc13) at (2.35, -2.5) {Weryfikacja wniosków\\sklepów};
+    \node[ucAdmin] (uc14) at (2.35, -4.0) {Moderacja propozycji\\punktów, zdjęć i UGC};
+    \node[ucAdmin] (uc15) at (2.35, -5.5) {Zarządzanie bazą\\kaucjomatów (CRUD)};
 
     % Aktorzy lewa strona
-    \drawactor{-6.6}{3.3}{Gość}{ecoDark}
-    \node (actorGuest) at (-6.6, 3.3) {};
-    \drawactor{-6.6}{-3.2}{Użytkownik\\zalogowany}{ecoPrimary}
-    \node (actorUser) at (-6.6, -3.2) {};
+    \drawactor{-6.8}{3.3}{Gość}{ecoDark}
+    \drawactor{-6.8}{-3.2}{Użytkownik\\zalogowany}{ecoPrimary}
 
     % Aktorzy prawa strona
-    \drawactor{6.6}{2.1}{Właściciel /\\Kierownik Sklepu}{warnAmber!90!black}
-    \node (actorStore) at (6.6, 2.1) {};
-    \drawactor{6.6}{-3.9}{Administrator}{infoBlue}
-    \node (actorAdmin) at (6.6, -3.9) {};
+    \drawactor{6.8}{2.1}{Właściciel /\\Kierownik Sklepu}{warnAmber!90!black}
+    \drawactor{6.8}{-3.9}{Administrator}{infoBlue}
 
     % Dziedziczenie ról
-    \draw[gen] (-6.6, -2.2) -- (-6.6, 1.9);
+    \draw[gen] (-6.8, -2.2) -- (-6.8, 1.9);
 
     % Połączenia Gość
     \foreach \t in {uc1,uc2,uc3,uc4,uc5} {
-        \draw[assoc] (-6.1, 3.3) -- (\t.west);
+        \draw[assoc] (-6.3, 3.3) -- (\t.west);
     }
 
     % Połączenia Użytkownik zalogowany
     \foreach \t in {uc6,uc7,uc8} {
-        \draw[assoc] (-6.1, -3.2) -- (\t.west);
+        \draw[assoc] (-6.3, -3.2) -- (\t.west);
     }
-    \draw[assoc, dashed, draw=ecoPrimary] (-6.1, -2.9) .. controls (-4.8, -0.8) and (0.0, 2.5) .. (uc9.west);
+    % Czysta ścieżka korytarzem środkowym (bez przecinania elips)
+    \draw[assoc, dashed, draw=ecoPrimary, rounded corners=6pt]
+        (-6.3, -2.9) -- (-4.9, -1.7) -- (0.0, -1.7) -- (0.0, 4.4) -- (uc9.west);
 
     % Połączenia Sklep
     \foreach \t in {uc9,uc10,uc11,uc12} {
-        \draw[assoc, draw=warnAmber!80!black] (6.1, 2.1) -- (\t.east);
+        \draw[assoc, draw=warnAmber!80!black] (6.3, 2.1) -- (\t.east);
     }
 
     % Połączenia Administrator
     \foreach \t in {uc13,uc14,uc15} {
-        \draw[assoc, draw=infoBlue!85!black] (6.1, -3.9) -- (\t.east);
+        \draw[assoc, draw=infoBlue!85!black] (6.3, -3.9) -- (\t.east);
     }
 \end{tikzpicture}%
 }
@@ -363,11 +366,13 @@ Diagram na rysunku~\ref{fig:usecase} przedstawia podział funkcjonalności aplik
 \section{Architektura oprogramowania i diagram klas (UML)}
 
 Kod źródłowy aplikacji zorganizowano według zasad \textbf{Clean Architecture} z wyraźnym rozdzieleniem na trzy główne warstwy:
+{\sloppy
 \begin{itemize}
-    \item \texttt{domain} - niezależne modele domenowe (\texttt{Machine}, \texttt{UserSession}, \texttt{MachineTrafficSummary}, \texttt{StoreMachineStats}), interfejsy repozytoriów oraz przypadki użycia (\texttt{FillEstimator}, \texttt{FilterMachinesUseCase}, \texttt{MachineTrafficEstimator}).
-    \item \texttt{data} - implementacje repozytoriów dla Supabase (\texttt{SupabaseMachineRepository}, \texttt{SupabaseAuthRepository} itp.), klienty zewnętrzne (\texttt{OsrmRouteRepository}, \texttt{MachineTrafficRepository}, \texttt{GooglePlacePhotoResolver}, \texttt{GoogleSignInHelper}) oraz pamięć lokalna (\texttt{FavoritesStore}, \texttt{AuthSessionStore}).
-    \item \texttt{ui} - reaktywne ekrany i komponenty Jetpack Compose, kontroler aktualizacji \texttt{InAppUpdateController}, silnik mapy \texttt{MapLibreMapView} oraz nawigacja \texttt{KaucjomatNavHost} z \texttt{HorizontalPager} i stosem historii \texttt{TabHistoryStack}.
+    \item \texttt{domain} - niezależne modele domenowe (\texttt{Machine}, \texttt{UserSession}, \texttt{MachineTraffic\allowbreak Summary}, \texttt{StoreMachineStats}), interfejsy repozytoriów oraz przypadki użycia (\texttt{FillEstimator}, \texttt{FilterMachines\allowbreak UseCase}, \texttt{MachineTrafficEstimator}).
+    \item \texttt{data} - implementacje repozytoriów dla Supabase (\texttt{SupabaseMachine\allowbreak Repository}, \texttt{SupabaseAuth\allowbreak Repository} itp.), klienty zewnętrzne (\texttt{OsrmRoute\allowbreak Repository}, \texttt{MachineTraffic\allowbreak Repository}, \texttt{GooglePlace\allowbreak PhotoResolver}, \texttt{GoogleSignInHelper}) oraz pamięć lokalna (\texttt{FavoritesStore}, \texttt{AuthSessionStore}).
+    \item \texttt{ui} - reaktywne ekrany i komponenty Jetpack Compose, kontroler aktualizacji \texttt{InAppUpdate\allowbreak Controller}, silnik mapy \texttt{MapLibreMapView} oraz nawigacja \texttt{KaucjomatNavHost} z \texttt{HorizontalPager} i stosem historii \texttt{TabHistoryStack}.
 \end{itemize}
+}
 
 Rysunek~\ref{fig:classdiagram} ilustruje kluczowe klasy domenowe oraz powiązane kontrakty repozytoriów i serwisów.
 
@@ -569,8 +574,8 @@ Rysunek~\ref{fig:classdiagram} ilustruje kluczowe klasy domenowe oraz powiązane
     \draw[rel] (StoreStats.west) -- ++(-0.45,0) |- ([yshift=-0.9cm]Machine.east);
     \draw[dep] (MachineRepo.north) -- (Machine.south west);
     \draw[dep] (TrafficRepo.north) -- (Traffic.south);
-    \draw[dep] (OsrmRepo.north) -- (Review.south);
-    \draw[dep] (AuthRepo.north) -- (StoreApp.south);
+    \draw[dep, rounded corners=4pt] (OsrmRepo.west) -- ++(-0.55,0) |- ([xshift=-0.8cm]Machine.south);
+    \draw[dep, rounded corners=4pt] (AuthRepo.east) -- ++(0.35,0) |- ([yshift=-0.3cm]UserSession.east);
     \draw[dep] (ReturnRepo.north) -- (StoreStats.south);
     \draw[dep] (Traffic.east) -- (Machine.west |- Traffic.east);
 
@@ -588,11 +593,13 @@ Rysunek~\ref{fig:classdiagram} ilustruje kluczowe klasy domenowe oraz powiązane
 Warstwa danych opiera się na relacyjnej bazie \textbf{PostgreSQL} hostowanej w usłudze \textbf{Supabase} wraz z rozszerzeniem przestrzennym \textbf{PostGIS} (\texttt{geography(Point, 4326)} z indeksem GiST). Schemat rozwijany jest w sposób wersjonowany poprzez 19 migracji SQL w katalogu \texttt{supabase/migrations/}.
 
 Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
+{\sloppy
 \begin{itemize}
-    \item \textbf{Row Level Security (RLS)} aktywne na wszystkich tabelach produkcyjnych - izolujące dane prywatne (\texttt{device\_tokens}, \texttt{store\_applications}, \texttt{content\_reports}, \texttt{machine\_proposals}, \texttt{machine\_photo\_proposals}).
-    \item \textbf{Funkcje RPC \texttt{SECURITY DEFINER}} z jawnie zablokowanym \texttt{search\_path} (\texttt{public, pg\_temp}) obsługujące atomowe operacje biznesowe: \texttt{record\_package\_return}, \texttt{mark\_machine\_emptied}, \texttt{review\_store\_application}, \texttt{review\_machine\_proposal}, \texttt{review\_machine\_photo\_proposal}, \texttt{report\_ugc\_content}, \texttt{get\_store\_machine\_stats}, \texttt{get\_user\_personal\_stats} oraz anonimowe \texttt{get\_machine\_traffic\_summary}.
+    \item \textbf{Row Level Security (RLS)} aktywne na wszystkich tabelach produkcyjnych - izolujące dane prywatne (\texttt{device\_tokens}, \texttt{store\_applications}, \texttt{content\_reports}, \texttt{machine\_proposals}, \texttt{machine\_photo\_\allowbreak proposals}).
+    \item \textbf{Funkcje RPC \texttt{SECURITY DEFINER}} z jawnie zablokowanym \texttt{search\_path} (\texttt{public, pg\_temp}) obsługujące atomowe operacje biznesowe: \texttt{record\_package\_return}, \texttt{mark\_machine\_emptied}, \texttt{review\_store\_application}, \texttt{review\_machine\_proposal}, \texttt{review\_machine\_photo\_\allowbreak proposal}, \texttt{report\_ugc\_content}, \texttt{get\_store\_machine\_stats}, \texttt{get\_user\_personal\_stats} oraz anonimowe \texttt{get\_machine\_traffic\_summary}.
     \item \textbf{Triggery bazodanowe} automatycznie synchronizujące kolumnę przestrzenną \texttt{location} (PostGIS), przeliczające średnią ocenę kaucjomatu (\texttt{refresh\_machine\_rating}) oraz wyzwalające Edge Function \texttt{notify-store-overflow} do wysyłki powiadomień PUSH (FCM).
 \end{itemize}
+}
 
 \begin{figure}[H]
 \centering
@@ -603,19 +610,17 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
         rectangle split,
         rectangle split parts=2,
         draw=ecoDark,
-        fill=white,
         rounded corners=3pt,
         line width=0.8pt,
         text width=4.3cm,
         align=left,
-        rectangle split part fill={ecoDark, white}
+        rectangle split part fill={ecoLight, white}
     },
-    tblhead/.style={color=white, font=\sffamily\scriptsize\bfseries},
     fk/.style={-{Stealth[length=5pt]}, draw=slateText!80, line width=0.75pt}
 ]
     % Centralna tabela machines
     \node[tbl, text width=4.8cm] (machines) at (0, 0) {
-        \textcolor{white}{\textbf{machines}}
+        \textcolor{ecoDark}{\textbf{machines}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{UQ} code : text\\
@@ -633,7 +638,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Profiles
     \node[tbl] (profiles) at (-6.3, 1.4) {
-        \textcolor{white}{\textbf{profiles}}
+        \textcolor{ecoDark}{\textbf{profiles}}
         \nodepart{second}
         \textbf{PK/FK} id $\rightarrow$ auth.users.id\\
         display\_name : text\\
@@ -644,7 +649,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Device tokens
     \node[tbl] (tokens) at (-6.3, -2.1) {
-        \textcolor{white}{\textbf{device\_tokens}}
+        \textcolor{ecoDark}{\textbf{device\_tokens}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} user\_id $\rightarrow$ profiles.id\\
@@ -655,7 +660,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Returns log
     \node[tbl] (returns) at (6.3, 3.0) {
-        \textcolor{white}{\textbf{returns\_log}}
+        \textcolor{ecoDark}{\textbf{returns\_log}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} machine\_id $\rightarrow$ machines.id\\
@@ -666,7 +671,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Reports
     \node[tbl] (reports) at (6.3, -0.3) {
-        \textcolor{white}{\textbf{reports}}
+        \textcolor{ecoDark}{\textbf{reports}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} machine\_id $\rightarrow$ machines.id\\
@@ -678,7 +683,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Alerts
     \node[tbl] (alerts) at (6.3, -3.5) {
-        \textcolor{white}{\textbf{alerts}}
+        \textcolor{ecoDark}{\textbf{alerts}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} machine\_id $\rightarrow$ machines.id\\
@@ -689,7 +694,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Reviews
     \node[tbl] (reviews) at (0, 4.9) {
-        \textcolor{white}{\textbf{reviews}}
+        \textcolor{ecoDark}{\textbf{reviews}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} machine\_id $\rightarrow$ machines.id\\
@@ -701,7 +706,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Store applications
     \node[tbl] (storeapps) at (-6.3, -5.5) {
-        \textcolor{white}{\textbf{store\_applications}}
+        \textcolor{ecoDark}{\textbf{store\_applications}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} user\_id $\rightarrow$ profiles.id\\
@@ -713,7 +718,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Machine proposals
     \node[tbl] (proposals) at (0, -5.5) {
-        \textcolor{white}{\textbf{machine\_proposals}}
+        \textcolor{ecoDark}{\textbf{machine\_proposals}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} user\_id $\rightarrow$ profiles.id\\
@@ -725,7 +730,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Photo proposals
     \node[tbl] (photoprops) at (6.3, -6.6) {
-        \textcolor{white}{\textbf{machine\_photo\_proposals}}
+        \textcolor{ecoDark}{\textbf{machine\_photo\_proposals}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} machine\_id $\rightarrow$ machines.id\\
@@ -736,7 +741,7 @@ Kluczowe mechanizmy bezpieczeństwa po stronie bazy danych obejmują:
 
     % Content reports (UGC)
     \node[tbl] (ugc) at (-6.3, 4.9) {
-        \textcolor{white}{\textbf{content\_reports (UGC)}}
+        \textcolor{ecoDark}{\textbf{content\_reports (UGC)}}
         \nodepart{second}
         \textbf{PK} id : bigint\\
         \textbf{FK} reporter\_user\_id $\rightarrow$ profiles.id\\
@@ -836,7 +841,7 @@ Interfejs aplikacji został wykonany w standardzie \textbf{Material Design 3} z 
 \begin{subfigure}[t]{0.44\textwidth}
     \centering
     \fboxsep=2pt
-    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{01_powitanie.png}}
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.80\textwidth]{01_powitanie.png}}
     \caption{Ekran powitalny i wybór trybu logowania}
     \label{fig:screen-welcome}
 \end{subfigure}
@@ -844,11 +849,12 @@ Interfejs aplikacji został wykonany w standardzie \textbf{Material Design 3} z 
 \begin{subfigure}[t]{0.44\textwidth}
     \centering
     \fboxsep=2pt
-    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{02_mapa.png}}
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.80\textwidth]{02_mapa.png}}
     \caption{Interaktywna mapa wektorowa z filtrami}
     \label{fig:screen-map}
 \end{subfigure}
-\vspace{0.4cm}
+\caption{Ekran powitalny oraz główny ekran mapy kaucjomatów}
+\vspace{0.25cm}
 
 \begin{minipage}{0.96\textwidth}
 \small
@@ -864,7 +870,7 @@ Interfejs aplikacji został wykonany w standardzie \textbf{Material Design 3} z 
 \begin{subfigure}[t]{0.44\textwidth}
     \centering
     \fboxsep=2pt
-    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{03_podglad_kaucjomatu.png}}
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.80\textwidth]{03_podglad_kaucjomatu.png}}
     \caption{Karta szybkiego podglądu (Bottom Sheet)}
     \label{fig:screen-preview}
 \end{subfigure}
@@ -872,11 +878,12 @@ Interfejs aplikacji został wykonany w standardzie \textbf{Material Design 3} z 
 \begin{subfigure}[t]{0.44\textwidth}
     \centering
     \fboxsep=2pt
-    \fcolorbox{borderGray}{white}{\includegraphics[width=0.82\textwidth]{04_szczegoly_kaucjomatu.png}}
+    \fcolorbox{borderGray}{white}{\includegraphics[width=0.80\textwidth]{04_szczegoly_kaucjomatu.png}}
     \caption{Ekran szczegółów kaucjomatu}
     \label{fig:screen-details}
 \end{subfigure}
-\vspace{0.4cm}
+\caption{Karta szybkiego podglądu punktu oraz pełny ekran szczegółów kaucjomatu}
+\vspace{0.25cm}
 
 \begin{minipage}{0.96\textwidth}
 \small
@@ -936,13 +943,15 @@ Zastosowanie nowoczesnych standardów Android (Jetpack Compose, Material Design 
         align=left
     ] {
         \textbf{\textcolor{ecoDark}{Odnośniki do projektu i dokumentacji online:}}\\[6pt]
-        \begin{tabular}{@{}L{4.0cm} L{9.6cm}@{}}
+        {\footnotesize
+        \begin{tabular}{@{}L{3.2cm} L{11.1cm}@{}}
             \textbf{Repozytorium GitHub:} & \url{https://github.com/serafineek/kaucjomat.GO} \\
             \textbf{Polityka prywatności:} & \url{https://serafineek.github.io/kaucjomat.GO/privacy-policy.html} \\
             \textbf{Regulamin (DSA):} & \url{https://serafineek.github.io/kaucjomat.GO/terms.html} \\
             \textbf{Usuwanie konta:} & \url{https://serafineek.github.io/kaucjomat.GO/account-deletion.html} \\
             \textbf{Strona testów beta:} & \url{https://serafineek.github.io/kaucjomat.GO/beta.html} \\
         \end{tabular}
+        }
     };
 \end{tikzpicture}
 \end{center}
